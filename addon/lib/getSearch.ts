@@ -28,7 +28,8 @@ const { resolveSeriesRuntime }: any = require('./tmdbSeriesRuntime');
 import { fetchImdbSuggestions, type ImdbSuggestion } from '../utils/imdbSuggestions.js';
 import { fetchLumiereSearch, fetchLumierePeopleSearch, type LumiereResult } from '../utils/lumiereSearch.js';
 import { lumiereApiBase } from '../utils/lumiereLists.js';
-import { mapWithLimit } from '../utils/concurrency.js';
+import { mapWithConcurrency, mapWithLimit } from '../utils/concurrency.js';
+import { localizeOriginalSearchCard, wantsOriginalSearchText } from '../utils/originalLanguageMetadata';
 import { throwIfSearchSuperseded, isSearchSuperseded } from './searchSupersede';
 const idMappings: any = require('./id-mappings');
 
@@ -590,7 +591,7 @@ async function performTmdbSearch(type: string, query: string, language: string, 
   const lightGenres = light ? await getGenreList('tmdb', language, type === 'movie' ? 'movie' : 'series', config).catch(() => []) : [];
 
   throwIfSearchSuperseded();
-  const hydrationPromises = sortedRawResults.map(async (media: any) => {
+  const hydrate = async (media: any) => {
     try {
         const mediaType = media.media_type === 'movie' ? 'movie' : 'series';
         if(mediaType !== type) {
@@ -665,14 +666,16 @@ async function performTmdbSearch(type: string, query: string, language: string, 
         parsed.runtime = type === 'movie' ? Utils.parseRunTime(details.runtime) : null;
         if(type === 'series') parsed.runtime  = Utils.parseRunTime(await resolveSeriesRuntime(details));
         parsed.app_extras = { releaseDates: details.release_dates, certification, certifications };
-        return { parsed, details };
+        return { parsed: withOriginalSearchText(parsed, media, details, language, config), details };
     } catch (error: any) {
         logger.error(`Failed to hydrate TMDB item ${media.id} (${media.title || media.name}):`, error);
         return null;
     }
-  });
+  };
 
-  const hydratedResults = (await Promise.all(hydrationPromises)).filter(Boolean);
+  const hydratedResults = (await (light && config.preferOriginalLanguageSearch === true
+    ? mapWithConcurrency(sortedRawResults, ORIGINAL_SEARCH_CONCURRENCY, hydrate)
+    : Promise.all(sortedRawResults.map(hydrate)))).filter(Boolean);
   logger.info(`Hydration complete in ${Date.now() - startTime}ms. Found ${hydratedResults.length} valid items.`);
 
   let keywordFilteredResults;
@@ -935,13 +938,36 @@ function looksAdultSuspect(media: any): boolean {
   return (media?.vote_count ?? 0) < 50 && genres.every((g) => SOFT_GENRES.has(g));
 }
 
+const ORIGINAL_SEARCH_CONCURRENCY = 5;
+
+function withOriginalSearchText(card: any, media: any, details: any, language: string, config: any): any {
+  if (config.preferOriginalLanguageSearch !== true) return card;
+  return localizeOriginalSearchCard(card, {
+    original_language: media.original_language || details?.original_language,
+    original_title: media.original_title || details?.original_title,
+    original_name: media.original_name || details?.original_name,
+    origin_country: media.origin_country?.length ? media.origin_country : Utils.tmdbOriginCountries(details),
+    translations: details?.translations,
+  }, language, true, overview => Utils.addMetaProviderAttribution(overview, 'TMDB', config));
+}
+
+function fetchLightSearchDetails(media: any, mediaType: string, language: string, config: any, parts: string[]): Promise<any> {
+  if (!parts.length) return Promise.resolve(null);
+  throwIfSearchSuperseded();
+  const params = { id: media.id, language, append_to_response: parts.join(',') };
+  return (mediaType === 'movie' ? moviedb.movieInfo(params, config) : moviedb.tvInfo(params, config))
+    .catch((error: any) => {
+      if (isSearchSuperseded(error)) throw error;
+      return null;
+    });
+}
+
 async function hydrateLight(media: any, mediaType: string, language: string, config: any, genreList: any[]): Promise<any> {
-  const keywords = excludesAdult(config) && looksAdultSuspect(media)
-    ? await (mediaType === 'movie'
-        ? moviedb.movieInfo({ id: media.id, language, append_to_response: 'keywords' }, config)
-        : moviedb.tvInfo({ id: media.id, language, append_to_response: 'keywords' }, config)
-      ).then((d: any) => d?.keywords ?? null).catch(() => null)
-    : null;
+  const parts: string[] = [];
+  if (excludesAdult(config) && looksAdultSuspect(media)) parts.push('keywords');
+  if (wantsOriginalSearchText(config.preferOriginalLanguageSearch, media.original_language, language)) parts.push('translations');
+  const details = await fetchLightSearchDetails(media, mediaType, language, config, parts);
+  const keywords = details?.keywords;
 
   const allIds = await resolveAllIds(`tmdb:${media.id}`, mediaType, config, { tmdbId: media.id }, ['imdb']);
   const parsed = Utils.parseMedia(media, mediaType, genreList, config);
@@ -961,7 +987,10 @@ async function hydrateLight(media: any, mediaType: string, language: string, con
   if (allIds?.tvdbId) parsed._tvdbId = String(allIds.tvdbId);
   parsed.certification = null;
   parsed.app_extras = { certification: null };
-  return { parsed, details: keywords ? { ...media, keywords } : media };
+  return {
+    parsed: withOriginalSearchText(parsed, media, details, language, config),
+    details: keywords ? { ...media, keywords } : media,
+  };
 }
 
 function isAdultTmdbItem(details: any): boolean {
@@ -1255,53 +1284,56 @@ async function performTmdbPeopleSearch(type: string, query: string, language: st
 
     const fallbackImage = `${host}/missing_poster.png`;
     throwIfSearchSuperseded();
-    const metas = (await Promise.all(
-      pageResults
-      .map(async (media: any) => {
-        const mediaType = media.media_type === 'movie' ? 'movie' : 'series';
-        if (mediaType !== type) return null;
+    const hydrate = async (media: any) => {
+      const mediaType = media.media_type === 'movie' ? 'movie' : 'series';
+      if (mediaType !== type) return null;
 
-        const title = type === 'movie' ? media.title : media.name;
-        if (!title) return null;
+      const title = type === 'movie' ? media.title : media.name;
+      if (!title) return null;
 
-        const posterPath = media.poster_path
-          ? tmdbImageUrl(tmdbPosterSize(), media.poster_path)
-          : fallbackImage;
-        const backgroundPath = media.backdrop_path
-          ? tmdbImageUrl(tmdbBackdropSize(), media.backdrop_path)
-          : null;
+      const posterPath = media.poster_path
+        ? tmdbImageUrl(tmdbPosterSize(), media.poster_path)
+        : fallbackImage;
+      const backgroundPath = media.backdrop_path
+        ? tmdbImageUrl(tmdbBackdropSize(), media.backdrop_path)
+        : null;
 
-        let stremioId = `tmdb:${media.id}`;
-        const allIds = await resolveAllIds(`tmdb:${media.id}`, mediaType, config, {}, ['imdb']);
-        if(allIds?.imdbId) stremioId = allIds.imdbId
+      let stremioId = `tmdb:${media.id}`;
+      const allIds = await resolveAllIds(`tmdb:${media.id}`, mediaType, config, {}, ['imdb']);
+      if(allIds?.imdbId) stremioId = allIds.imdbId
 
-        const posterProxyUrl = Utils.buildPosterProxyUrl(
-          host, mediaType, stremioId, posterPath, language, config
-        );
+      const posterProxyUrl = Utils.buildPosterProxyUrl(
+        host, mediaType, stremioId, posterPath, language, config
+      );
 
-        return {
-          id: stremioId,
-          type: mediaType,
-          name: title,
-          poster: Utils.isPosterRatingEnabled(config) ? posterProxyUrl : posterPath,
-          background: backgroundPath,
-          posterShape: 'regular',
-          imdbRating: allIds?.imdbId ? await getImdbRating(allIds.imdbId, mediaType) : null,
-          _tmdbId: allIds?.tmdbId ? String(allIds.tmdbId) : undefined,
-          _tvdbId: allIds?.tvdbId ? String(allIds.tvdbId) : undefined,
-          year: type === 'movie'
-            ? (media.release_date?.substring(0, 4) || '')
-            : (media.first_air_date?.substring(0, 4) || ''),
-          released: type === 'movie' ? new Date(media.release_date) : new Date(media.first_air_date),
-          description: media.overview
-            ? Utils.addMetaProviderAttribution(media.overview, 'TMDB', config)
-            : (media.character ? `As: ${media.character}` : ''),
-          popularity: media.popularity,
-          vote_average: media.vote_average || 0,
-          vote_count: media.vote_count || 0,
-        };
-      })
-    )).filter(Boolean);
+      const details = wantsOriginalSearchText(config.preferOriginalLanguageSearch, media.original_language, language)
+        ? await fetchLightSearchDetails(media, mediaType, language, config, ['translations'])
+        : null;
+      return withOriginalSearchText({
+        id: stremioId,
+        type: mediaType,
+        name: title,
+        poster: Utils.isPosterRatingEnabled(config) ? posterProxyUrl : posterPath,
+        background: backgroundPath,
+        posterShape: 'regular',
+        imdbRating: allIds?.imdbId ? await getImdbRating(allIds.imdbId, mediaType) : null,
+        _tmdbId: allIds?.tmdbId ? String(allIds.tmdbId) : undefined,
+        _tvdbId: allIds?.tvdbId ? String(allIds.tvdbId) : undefined,
+        year: type === 'movie'
+          ? (media.release_date?.substring(0, 4) || '')
+          : (media.first_air_date?.substring(0, 4) || ''),
+        released: type === 'movie' ? new Date(media.release_date) : new Date(media.first_air_date),
+        description: media.overview
+          ? Utils.addMetaProviderAttribution(media.overview, 'TMDB', config)
+          : (media.character ? `As: ${media.character}` : ''),
+        popularity: media.popularity,
+        vote_average: media.vote_average || 0,
+        vote_count: media.vote_count || 0,
+      }, media, details, language, config);
+    };
+    const metas = (await (config.preferOriginalLanguageSearch === true
+      ? mapWithConcurrency(pageResults, ORIGINAL_SEARCH_CONCURRENCY, hydrate)
+      : Promise.all(pageResults.map(hydrate)))).filter(Boolean);
 
     logger.success(`[People Search] Completed in ${Date.now() - startTime}ms. Returning ${metas.length} ${type} results (${allCredits.length} total credits).`);
     return metas;
@@ -1369,6 +1401,8 @@ async function matchAndEnrichFromTMDB(suggestion: { title: string; year: string 
 
     const tmdbId = match.id;
     const originalLanguage = match.original_language || null;
+    const translationAppend = wantsOriginalSearchText(config.preferOriginalLanguageSearch, originalLanguage, language)
+      ? ',translations' : '';
     const langCode = language.split('-')[0];
     const langSet = new Set([langCode, 'en', 'null']);
     if (originalLanguage) langSet.add(originalLanguage);
@@ -1378,13 +1412,13 @@ async function matchAndEnrichFromTMDB(suggestion: { title: string; year: string 
       ? await moviedb.movieInfo({
           id: tmdbId,
           language,
-          append_to_response: "external_ids,release_dates,images,keywords",
+          append_to_response: `external_ids,release_dates,images,keywords${translationAppend}`,
           include_image_language: imageLanguages
         }, config)
       : await moviedb.tvInfo({
           id: tmdbId,
           language,
-          append_to_response: "external_ids,content_ratings,images,keywords",
+          append_to_response: `external_ids,content_ratings,images,keywords${translationAppend}`,
           include_image_language: imageLanguages
         }, config);
 
@@ -1424,7 +1458,8 @@ async function matchAndEnrichFromTMDB(suggestion: { title: string; year: string 
     let stremioId = `tmdb:${tmdbId}`;
     if (allIds?.imdbId) stremioId = allIds.imdbId;
 
-    const parsed = Utils.parseMedia(details, type, [], config);
+    // AI Search originally parsed details without translations. Preserve those fallbacks.
+    const parsed = Utils.parseMedia(translationAppend ? { ...details, translations: undefined } : details, type, [], config);
     if (!parsed) return null;
 
     parsed.id = stremioId;
@@ -1448,7 +1483,7 @@ async function matchAndEnrichFromTMDB(suggestion: { title: string; year: string 
 
     parsed.app_extras = { releaseDates: details.release_dates, certification, certifications };
 
-    return parsed;
+    return withOriginalSearchText(parsed, match, details, language, config);
 
   } catch (error: any) {
     logger.error(`Failed to match/enrich "${title}" (${year}):`, error.message);

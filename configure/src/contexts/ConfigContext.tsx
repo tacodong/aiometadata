@@ -143,6 +143,7 @@ const initialConfig: AppConfig = {
   sfw: false,
   hideUnreleasedDigital: false,
   hideUnreleasedDigitalSearch: false,
+  preferOriginalLanguageSearch: false,
   hideUnreleasedShows: false,
   hideUnreleasedShowsSearch: false,
   hideWatchedTrakt: false,

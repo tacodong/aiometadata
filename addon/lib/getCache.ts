@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
+import { searchMetadataCacheSuffix } from '../utils/originalLanguageMetadata';
 import { LRUCache } from 'lru-cache';
 import { readsBySeason, seasonNumberingProfile, withEpisodeOrder } from '../utils/episodeOrder';
 import { applyContentRatingProjection, ratingLinkNames, stripRatingLinks } from '../utils/contentRating';
@@ -1825,8 +1826,9 @@ async function cacheWrapSearch(userUUID: string, searchKey: string, method: () =
 
   const searchConfigString = JSON.stringify(searchConfig);
   const configHash = hashConfig(searchConfigString);
-  const key = `search:${configHash}:${searchKey}`;
-  const searchSig = shortSignature(`${configHash}`);
+  const searchSignature = `${configHash}${searchMetadataCacheSuffix(config.preferOriginalLanguageSearch)}`;
+  const key = `search:${searchSignature}:${searchKey}`;
+  const searchSig = shortSignature(searchSignature);
   cacheLogger.debug(`[Search] Key detail [sig:${searchSig}]`);
 
   const SEARCH_TTL = 12 * 60 * 60;
