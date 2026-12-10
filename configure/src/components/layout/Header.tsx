@@ -16,7 +16,7 @@ const LazyChangelogModal = lazy(() =>
 );
 
 export function Header() {
-  const { addonVersion, config, setConfig, resetConfig, auth, setAuth } = useConfig();
+  const { addonVersion, config, setConfig, resetConfig, auth, setAuth, householdOnboardingEnabled } = useConfig();
   const isLoggedIn = auth.authenticated;
   const [authTransitioning, setAuthTransitioning] = useState(false);
   const [shouldLoadChangelog, setShouldLoadChangelog] = useState(false);
@@ -451,6 +451,12 @@ export function Header() {
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
+          {householdOnboardingEnabled && <Button variant="outline" size="sm" onClick={() => {
+            const url = new URL(window.location.href);
+            url.searchParams.set('setup', 'personal');
+            window.history.pushState({}, '', url);
+            window.dispatchEvent(new Event('popstate'));
+          }}>Guided setup</Button>}
           <Button
             variant="outline"
             size="sm"

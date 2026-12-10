@@ -195,3 +195,11 @@ To add the addon to Stremio, use the URL:
 - **Force Latin TMDB Cast Names** – Located under *Configure → Providers → The Movie Database (TMDB) Settings*. When enabled, the addon fetches TMDB credits in English even if your display language is another locale. Use this if Asian productions show cast names in non-Latin scripts and you prefer Latin characters in Stremio.
 
 For additional help, please open an issue on GitHub.
+### Server-held AI provider
+
+To offer AI Search and Recommendations without asking each user for an API key,
+configure a server-held [OpenAI-compatible Responses endpoint](ENVIRONMENT_VARIABLES.md#server-held-openai-compatible-provider).
+Select it separately for Search and Recommendations; leave the model blank to
+use the server default. Search queries and recommendation viewing history are
+sent to that endpoint. Configure only an endpoint whose handling of this data
+you trust.

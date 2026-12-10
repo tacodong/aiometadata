@@ -107,7 +107,7 @@ function Avatar({ viewer, index }: { viewer: Viewer; index: number }) {
 }
 
 export function RecommendationsIntegration({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
-  const { config, setConfig, auth, hasBuiltInGemini, aiCustomEndpoint } = useConfig();
+  const { config, setConfig, auth, hasBuiltInGemini, aiCustomEndpoint, hasOpenAICompatible, openAICompatibleName } = useConfig();
   const { models: openRouterModels, loading: openRouterModelsLoading } =
     useOpenRouterModels(config.apiKeys?.openrouter, aiCustomEndpoint);
 
@@ -146,7 +146,7 @@ export function RecommendationsIntegration({ isOpen, onClose }: { isOpen: boolea
   const hasGemini = !!config.apiKeys?.gemini;
   const hasOpenRouter = !!config.apiKeys?.openrouter;
   const geminiAvailable = hasGemini || (status?.instanceGemini ?? hasBuiltInGemini);
-  const hasModel = hasGemini || hasOpenRouter;
+  const hasModel = config.recommendations?.provider === 'openai' ? hasOpenAICompatible : geminiAvailable || hasOpenRouter || hasOpenAICompatible;
   const ready = hasHistory && hasModel;
 
   // Held here rather than written straight through, so the configuration is not
@@ -173,9 +173,11 @@ export function RecommendationsIntegration({ isOpen, onClose }: { isOpen: boolea
   const refreshCustom = ![6, 12, 24].includes(refreshHours);
   const order = draft.order || 'balanced';
   // The server's order: the provider chosen, then the configuration's own keys, then the instance's.
-  const usingOpenRouter = preferred === 'openrouter' && hasOpenRouter
+  const usingOpenAI = preferred === 'openai' || (!geminiAvailable && !hasOpenRouter && hasOpenAICompatible);
+  const usingOpenRouter = !usingOpenAI && (preferred === 'openrouter' && hasOpenRouter
     ? true
-    : preferred === 'gemini' && geminiAvailable ? false : !hasGemini && hasOpenRouter;
+    : preferred === 'gemini' && geminiAvailable ? false : !hasGemini && hasOpenRouter);
+  const selectedProvider = usingOpenAI ? 'openai' : usingOpenRouter ? 'openrouter' : 'gemini';
 
   // Reads what is already known; never triggers a build, so opening this panel
   // cannot spend a model call.
@@ -319,7 +321,7 @@ export function RecommendationsIntegration({ isOpen, onClose }: { isOpen: boolea
       : 'Settings kept');
   };
 
-  const currentModel = usingOpenRouter
+  const currentModel = usingOpenAI ? draft.openai_model || '' : usingOpenRouter
     ? draft.openrouter_model || ''
     : draft.gemini_model || '';
   const presetModel = usingOpenRouter && isPresetModel(currentModel || resolveCatalogModel(config, 'openrouter', !!aiCustomEndpoint));
@@ -441,7 +443,7 @@ export function RecommendationsIntegration({ isOpen, onClose }: { isOpen: boolea
                         {!hasHistory && (isMain
                           ? 'Connect Simkl, add an MDBList key, or watch something through Jellyfin so there is a watch history to read. '
                           : `${viewer.name} has nothing watched yet. Their rows come from their own Jellyfin history and any tracker linked to them. `)}
-                        {!hasModel && 'Add a Gemini or OpenRouter key so there is a model to read it with.'}
+                        {!hasModel && 'Configure an AI provider so there is a model to read it with.'}
                       </p>
                     )}
                   </div>
@@ -515,14 +517,16 @@ export function RecommendationsIntegration({ isOpen, onClose }: { isOpen: boolea
                   </p>
                 </div>
                 <div className="max-w-3xl space-y-4">
-                    {geminiAvailable && hasOpenRouter && (
+                    {(hasOpenAICompatible || usingOpenAI || (geminiAvailable && hasOpenRouter)) && (
                       <div className="space-y-2">
                         <Label className="text-sm font-medium">Provider</Label>
                         <div className={TRAY}>
-                          {([['gemini', 'Gemini'], ['openrouter', 'OpenRouter']] as const).map(([id, label]) => (
-                            <button key={id} type="button" onClick={() => patch({ provider: id })}
-                              aria-pressed={usingOpenRouter === (id === 'openrouter')}
-                              className={segment(usingOpenRouter === (id === 'openrouter'))}>
+                          {([['gemini', 'Gemini'], ['openrouter', 'OpenRouter'], ['openai', openAICompatibleName]] as const)
+                      .filter(([id]) => id === 'gemini' ? geminiAvailable : id === 'openrouter' ? hasOpenRouter : hasOpenAICompatible || usingOpenAI)
+                      .map(([id, label]) => (
+                            <button key={id} type="button" disabled={id === 'openai' && !hasOpenAICompatible} onClick={() => patch({ provider: id })}
+                              aria-pressed={selectedProvider === id}
+                              className={segment(selectedProvider === id)}>
                               {label}
                             </button>
                           ))}
@@ -533,9 +537,14 @@ export function RecommendationsIntegration({ isOpen, onClose }: { isOpen: boolea
 
                     <div className="space-y-2">
                       <Label htmlFor="recommendation-model" className="text-sm font-medium">
-                        {usingOpenRouter ? 'OpenRouter model' : 'Gemini model'}
+                        {usingOpenAI ? 'OpenAI-compatible model' : usingOpenRouter ? 'OpenRouter model' : 'Gemini model'}
                       </Label>
-                      {usingOpenRouter ? (
+                      {usingOpenAI ? (
+                  <Input id="recommendation-model" value={currentModel}
+                    onChange={event => patch({ openai_model: event.target.value.trim() })}
+                    placeholder="Server default model"
+                    className="w-full font-mono text-sm sm:w-[320px]" />
+                ) : usingOpenRouter ? (
                         <>
                           <Input
                             id="recommendation-model"
@@ -566,9 +575,9 @@ export function RecommendationsIntegration({ isOpen, onClose }: { isOpen: boolea
                       )}
                       {currentModel && (
                         <button type="button"
-                          onClick={() => patch(usingOpenRouter ? { openrouter_model: '' } : { gemini_model: '' })}
+                          onClick={() => patch(usingOpenAI ? { openai_model: '' } : usingOpenRouter ? { openrouter_model: '' } : { gemini_model: '' })}
                           className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
-                          Use the AI catalog builder's model instead
+                          Use the default model instead
                         </button>
                       )}
                     </div>
@@ -586,7 +595,7 @@ export function RecommendationsIntegration({ isOpen, onClose }: { isOpen: boolea
                     {!customEndpoint && <SettingRow
                       htmlFor="recommendation-web-search"
                       label="Web search"
-                      description={presetModel
+                      description={usingOpenAI ? 'Uses the provider’s native web search tool.' : presetModel
                         ? 'A preset takes web search from its own settings on OpenRouter.'
                         : webSearch && webVia
                           ? 'Lets the model look up what has come out lately.'
@@ -610,7 +619,7 @@ export function RecommendationsIntegration({ isOpen, onClose }: { isOpen: boolea
                       ) : undefined}
                     />}
 
-                    {!customEndpoint && webSearch && !presetModel && web.offered(webVia) && (
+                    {!usingOpenAI && !customEndpoint && webSearch && !presetModel && web.offered(webVia) && (
                       <WebSearchEngineSelect
                         id="recommendation-web-search-engine"
                         own={usingOpenRouter ? 'OpenRouter' : 'Google'}
@@ -626,7 +635,7 @@ export function RecommendationsIntegration({ isOpen, onClose }: { isOpen: boolea
                       </Callout>
                     )}
 
-                    {usingOpenRouter && !customEndpoint && (
+                    {(usingOpenRouter || usingOpenAI) && !customEndpoint && (
                       <SettingRow
                         htmlFor="recommendation-thinking"
                         label="Thinking"

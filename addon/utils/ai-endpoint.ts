@@ -34,3 +34,14 @@ export async function listEndpointModels(apiKey: string): Promise<Array<{ id: st
   const ids = (Array.isArray(data?.data) ? data.data : []).map((model: any) => String(model?.id ?? '').trim()).filter(Boolean);
   return [...new Set<string>(ids)].sort((a, b) => a.localeCompare(b)).slice(0, 2000).map((id) => ({ id, name: id }));
 }
+
+/** Validate an administrator-owned HTTP API base without echoing private input. */
+export function validateServerEndpoint(base: string): string {
+  try {
+    const url = new URL(base);
+    if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !/[?#]/.test(url.href)) {
+      return url.href.replace(/\/+$/, '');
+    }
+  } catch { /* Do not propagate URL parser errors containing the endpoint. */ }
+  throw new Error('Invalid server endpoint URL');
+}

@@ -17,6 +17,7 @@ export interface ConfigCaps {
   hasBuiltInTmdb: boolean;
   hasBuiltInTvdb: boolean;
   hasBuiltInGemini?: boolean;
+  hasOpenAICompatible?: boolean;
 }
 
 export interface KeyStatus {
@@ -54,7 +55,8 @@ export function enabledCatalogs(config: ConfigLike): Record<string, any>[] {
   return (config?.catalogs ?? []).filter((c: { enabled?: boolean }) => !!c?.enabled);
 }
 
-export function aiProvider(config: ConfigLike): 'gemini' | 'openrouter' {
+export function aiProvider(config: ConfigLike): 'gemini' | 'openrouter' | 'openai' {
+  if (config?.search?.ai_provider === 'openai') return 'openai';
   return config?.search?.ai_provider === 'openrouter' ? 'openrouter' : 'gemini';
 }
 
@@ -90,6 +92,7 @@ export function requirementFor(config: ConfigLike, id: ApiKeyId): string | null 
     }
     case 'ai_service':
       if (config?.search?.ai_enabled !== true) return null;
+      if (aiProvider(config) === 'openai') return 'AI search is enabled and set to OpenAI-compatible';
       return aiProvider(config) === 'openrouter'
         ? 'AI search is enabled and set to OpenRouter'
         : 'AI search is enabled and set to Gemini';
@@ -113,6 +116,7 @@ export function isKeyConfigured(config: ConfigLike, id: ApiKeyId, caps: ConfigCa
   if (id === 'ai_service') {
     // The unselected provider's key cannot serve a search, so it cannot satisfy
     // the requirement either.
+    if (aiProvider(config) === 'openai') return !!caps.hasOpenAICompatible;
     return aiProvider(config) === 'openrouter'
       ? !!apiKeys.openrouter?.trim()
       : !!apiKeys.gemini?.trim() || !!caps.hasBuiltInGemini;

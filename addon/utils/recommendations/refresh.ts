@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
+import { resolveProvider } from './provider';
 import consola from 'consola';
 import { envInt } from '../envNumber';
 
@@ -43,8 +44,7 @@ export async function bumpRowStamp(viewer: string): Promise<void> {
 }
 
 async function usable(config: any, userUUID: string): Promise<boolean> {
-  const hasModel = !!(config?.apiKeys?.gemini || config?.apiKeys?.openrouter
-    || process.env.GEMINI_API_KEY || process.env.BUILT_IN_GEMINI_API_KEY || process.env.OPENROUTER_API_KEY);
+  const hasModel = !!resolveProvider(config);
   return hasModel && require('./history').canReadHistory(config, userUUID);
 }
 

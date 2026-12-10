@@ -398,7 +398,8 @@ export interface AppConfig {
   };
   /** Model overrides for the recommendation catalogs. */
   recommendations?: {
-    provider?: 'gemini' | 'openrouter';
+    provider?: 'gemini' | 'openrouter' | 'openai';
+    openai_model?: string;
     gemini_model?: string;
     openrouter_model?: string;
     /** Which watch histories the profile is built from. */
@@ -462,7 +463,9 @@ export interface AppConfig {
       [engine: string]: boolean;
     };
     // AI search provider and model
-    ai_provider?: 'gemini' | 'openrouter';
+    ai_provider?: 'gemini' | 'openrouter' | 'openai';
+    ai_openai_web_search?: boolean;
+    ai_openai_reasoning_effort?: 'minimal' | 'low' | 'medium' | 'high';
     ai_model?: string;
     // Gemini google_search grounding tool. Off unless set.
     ai_web_search?: boolean;

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
+import { generateContent as generateOpenAIContent } from '../openai-compatible';
+import { picksTimeoutMs } from './provider';
 import consola from 'consola';
 import type { TasteProfile } from './profile';
 import { collectWatchedRows, rowKind, titleKeys, watchedIndex, type WatchedRow } from './history';
@@ -39,10 +41,10 @@ async function fetchRecent(profile: TasteProfile, kind: RecommendKind, chosen: a
     + 'List title and year, one per line, with a few words on each. Only titles that have actually been released.';
 
   const { createHash } = require('crypto');
-  const key = `recommendations:recent:${kind}:${chosen.model}:${createHash('md5').update(question).digest('hex')}${chosen.webSource ? `:${chosen.webSource.engine.id}` : ''}`;
+  const key = `recommendations:recent:${kind}:${chosen.provider === 'openai' ? 'openai:' : ''}${chosen.model}:${createHash('md5').update(question).digest('hex')}${chosen.webSource ? `:${chosen.webSource.engine.id}` : ''}`;
 
   return cacheWrapGlobal(key, async () => {
-    const { generateContent } = require(chosen.clientPath);
+    const generateContent = chosen.provider === 'openai' ? generateOpenAIContent : require(chosen.clientPath).generateContent;
     try {
       const { reasoningEffort, budgetFor }: any = require('./provider');
       // Through an engine here the results are searched here and handed to the model, which then only reads. Short
@@ -427,7 +429,7 @@ export async function recommend(
     // characters of JSON instructions is a poor one, and it is billed per
     // request: a plain question is a better search and is asked once a day.
     const recent = searchMode ? await fetchRecent(profile, kind, chosen, config, userUUID) : '';
-    const { generateContent } = require(clientPath);
+    const generateContent = chosen.provider === 'openai' ? generateOpenAIContent : require(clientPath).generateContent;
 
     // Asking for extra covers the ones that will not resolve or are already watched.
     const asked = Math.ceil(want * 1.25);
@@ -438,7 +440,7 @@ export async function recommend(
       model: recent ? String(model).replace(/:online$/, '') : model,
       prompt: buildPrompt(profile, kind, exclude, asked, watched, searchMode, recent, reasonLanguage(config)),
       systemPrompt: systemPrompt(searchMode),
-      timeout: envInt('RECOMMENDATION_PICKS_TIMEOUT', 90, 5) * 1000,
+      timeout: picksTimeoutMs(chosen.provider),
       maxTokens: replyBudget(asked, reasoningEffort(config)),
       reasoningEffort: reasoningEffort(config),
     });

@@ -101,6 +101,7 @@ export function SaveProvider({ children }: { children: ReactNode }) {
     hasBuiltInTmdb,
     hasBuiltInTvdb,
     hasBuiltInGemini,
+    hasOpenAICompatible,
     isLoading: contextLoading,
     manifestChangedSinceInstall,
     markManifestInstalled,
@@ -123,10 +124,10 @@ export function SaveProvider({ children }: { children: ReactNode }) {
   const [isInstallOpen, setIsInstallOpen] = useState(false);
   const [installUrl, setInstallUrl] = useState("");
 
-  const caps = { hasBuiltInTmdb, hasBuiltInTvdb, hasBuiltInGemini };
+  const caps = { hasBuiltInTmdb, hasBuiltInTvdb, hasBuiltInGemini, hasOpenAICompatible };
   const missingKeys = useMemo(
     () => (contextLoading ? [] : missingRequiredKeys(config, caps)),
-    [config, hasBuiltInTmdb, hasBuiltInTvdb, hasBuiltInGemini, contextLoading] // eslint-disable-line react-hooks/exhaustive-deps
+    [config, hasBuiltInTmdb, hasBuiltInTvdb, hasBuiltInGemini, hasOpenAICompatible, contextLoading] // eslint-disable-line react-hooks/exhaustive-deps
   );
   const saveBlockedBy = useMemo(() => householdIssue(config, auth.userUUID ?? ''), [config, auth.userUUID]);
   const canSave = !contextLoading && missingKeys.length === 0 && saveBlockedBy === null;
@@ -267,7 +268,11 @@ export function SaveProvider({ children }: { children: ReactNode }) {
       const savedVersion = Number(result?.configVersion);
       if (Number.isFinite(savedVersion) && savedVersion > 0) {
         baseVersion.current = savedVersion;
-        saves?.postMessage({ uuid: auth.userUUID ?? result?.userUUID, version: savedVersion });
+        try {
+          saves?.postMessage({ uuid: auth.userUUID ?? result?.userUUID, version: savedVersion });
+        } catch {
+          // A closing tab must not turn a persisted save into a reported failure.
+        }
       }
       if (!isAuthenticated && result?.userUUID) {
         setAuth({ authenticated: true, userUUID: result.userUUID, password, installUrl: result.installUrl ?? null });

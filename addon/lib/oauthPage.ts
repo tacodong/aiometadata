@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
+import { householdOnboardingEnabled } from '../household/settings';
+
 type OAuthProvider = 'trakt' | 'simkl' | 'anilist' | 'mal';
 type OAuthPageStatus = 'success' | 'error' | 'warning' | 'info';
 
@@ -304,6 +306,10 @@ export function renderOAuthPage(options: OAuthPageOptions): string {
     ${hasToken ? '<p class="privacy">Treat this token ID like a password. Anyone with it may be able to use your connected account through this addon.</p>' : ''}
   </main>
   <script>
+    ${householdOnboardingEnabled() && options.status === 'success' && hasToken ? `
+    if (window.opener) {
+      window.opener.postMessage(${JSON.stringify({ type: 'aiometadata:oauth-connected', provider: options.provider, tokenId: options.tokenId }).replace(/</g, '\\u003c')}, window.location.origin);
+    }` : ''}
     async function copyToken(button) {
       const token = document.getElementById('tokenId')?.textContent || '';
       const originalLabel = button.textContent;

@@ -19,6 +19,8 @@ const { performGeminiSearch, resolveGeminiModel }: any = require('../utils/gemin
 const { performOpenRouterSearch }: any = require('../utils/openrouter-service');
 const { withWebSearch }: any = require('../utils/ai-model-resolver');
 import consola from 'consola';
+import { modelFor } from '../utils/openai-compatible';
+import { performSearch as performOpenAISearch } from '../utils/openai-search';
 import { tmdbImageUrl, tmdbLogoSize, tmdbBackdropSize, tmdbPosterSize } from '../utils/tmdbImageSize';
 import { hasAgeRatingCap } from '../utils/ageRating';
 import { buildCertificationMap } from '../utils/contentRating';
@@ -1485,21 +1487,23 @@ async function matchAndEnrichFromTMDB(suggestion: { title: string; year: string 
 async function performAiSearch(query: string, language: string, config: any): Promise<{ metas: any[]; error?: string; webSearchFailed?: string }> {
   const startTime = Date.now();
   const aiProvider = config.search?.ai_provider || 'gemini';
-  const aiModel = aiProvider === 'openrouter'
+  let aiModel = aiProvider === 'openrouter'
     ? (config.search?.ai_model || 'google/gemini-2.5-flash')
     : resolveGeminiModel(config.search?.ai_model);
-  const wantsWebSearch = aiProvider === 'openrouter'
+  const wantsWebSearch = aiProvider === 'openai' ? config.search?.ai_openai_web_search === true : aiProvider === 'openrouter'
     ? config.search?.ai_openrouter_web_search !== false
     : config.search?.ai_web_search === true;
   // An engine here searches and hands the model its results, so it serves any model; otherwise the provider's own search.
   const webSearch = require('../utils/webSearch');
   const chosen = webSearch.chosenWebSearch(config, config.search?.ai_web_search_via);
-  const webSource = wantsWebSearch ? chosen.source : null;
-  const aiWebSearch = chosen.provider && wantsWebSearch && (aiProvider !== 'openrouter' || !require('../utils/ai-endpoint').isCustomAiEndpoint());
+  const webSource = aiProvider !== 'openai' && wantsWebSearch ? chosen.source : null;
+  const aiWebSearch = aiProvider === 'openai' ? wantsWebSearch : chosen.provider && wantsWebSearch && (aiProvider !== 'openrouter' || !require('../utils/ai-endpoint').isCustomAiEndpoint());
 
-  logger.info(`Starting AI search for query: "${query}" (provider: ${aiProvider}, model: ${aiModel}, webSearch: ${webSource ? webSource.engine.id : aiWebSearch})`);
-
+  if (aiProvider === 'openai') aiModel = '';
   try {
+    if (aiProvider === 'openai') aiModel = modelFor(config, 'search');
+    logger.info(`Starting AI search for query: "${query}" (provider: ${aiProvider}, model: ${aiModel}, webSearch: ${webSource ? webSource.engine.id : aiWebSearch})`);
+
     let suggestions: any[];
     throwIfSearchSuperseded();
     const web = webSource ? await webSearch.webContext(webSource, `${query} movies and TV series`, { limit: 10 }) : null;
@@ -1508,7 +1512,9 @@ async function performAiSearch(query: string, language: string, config: any): Pr
     const degraded = web?.failure ? { webSearchFailed: web.failure } : {};
     throwIfSearchSuperseded();
 
-    if (aiProvider === 'openrouter') {
+    if (aiProvider === 'openai') {
+      suggestions = await performOpenAISearch(query, 'mixed', aiModel, config.search);
+    } else if (aiProvider === 'openrouter') {
       const openrouterKey = config.apiKeys?.openrouter;
       const effectiveModel = withWebSearch(aiModel, aiWebSearch);
       suggestions = await performOpenRouterSearch(openrouterKey, query, 'mixed', language, effectiveModel, webResults);
@@ -1562,7 +1568,7 @@ async function performAiSearch(query: string, language: string, config: any): Pr
     logger.error(`AI search failed after ${totalTime}ms:`, error.message);
     return {
       metas: [],
-      error: `${aiProvider === 'openrouter' ? 'OpenRouter' : 'Gemini'} (${aiModel}): ${error?.message || 'request failed'}`,
+      error: `${aiProvider === 'openai' ? 'OpenAI-compatible' : `${aiProvider === 'openrouter' ? 'OpenRouter' : 'Gemini'} (${aiModel})`}: ${error?.message || 'request failed'}`,
     };
   }
 }
@@ -1954,7 +1960,7 @@ async function parseTvmazeResult(show: any, config: any): Promise<any> {
   const tmdbId = show.externals?.themoviedb;
   let stremioId = `tvmaze:${show.id}` ;
   if(imdbId) stremioId = imdbId;
-  var fallbackImage = show.image?.original || `${host}/missing_poster.png`;
+  let fallbackImage = show.image?.original || `${host}/missing_poster.png`;
   let posterProxyId: string | null = imdbId || (tvdbId ? `tvdb:${tvdbId}` : null);
   if (config.posterRatingProvider === 'top') {
     if (imdbId || tmdbId) {

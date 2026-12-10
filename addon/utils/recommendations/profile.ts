@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
+import { generateContent as generateOpenAIContent } from '../openai-compatible';
 import consola from 'consola';
 import { collectWatchedRows, isWatched, type WatchedRow } from './history';
 import { formatHistory, isNegative, tuningFrom, DEFAULT_TUNING, type HistoryStats, type Tuning } from './rows';
@@ -181,8 +182,8 @@ export async function getTasteProfile(
     // is dropped here: left on, every profile build pays OpenRouter for a search
     // whose results the prompt never refers to.
     const { provider, apiKey, clientPath } = chosen;
-    const model = String(chosen.model).replace(/:online$/, '');
-    const { generateContent } = require(clientPath);
+    const model = provider === 'openai' ? chosen.model : String(chosen.model).replace(/:online$/, '');
+    const generateContent = chosen.provider === 'openai' ? generateOpenAIContent : require(clientPath).generateContent;
 
     const result = await generateContent({
       apiKey,

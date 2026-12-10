@@ -37,6 +37,11 @@ interface ConfigContextType {
   hasBuiltInTmdb: boolean;
   hasBuiltInMdblist: boolean;
   hasBuiltInGemini: boolean;
+  hasOpenAICompatible: boolean;
+  openAICompatibleName: string;
+  householdOnboardingEnabled: boolean;
+  householdVaultEnabled: boolean;
+  createDefaultConfig: () => AppConfig;
   /** OpenRouter requests go to another OpenAI-compatible API the instance names; null until the instance answers. */
   aiCustomEndpoint: boolean | null;
   /** The web search engines, and the one this instance offers every user without a key of their own. */
@@ -432,6 +437,10 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
   const [hasBuiltInTmdb, setHasBuiltInTmdb] = useState(false);
   const [hasBuiltInMdblist, setHasBuiltInMdblist] = useState(false);
   const [hasBuiltInGemini, setHasBuiltInGemini] = useState(false);
+  const [householdOnboardingEnabled, setHouseholdOnboardingEnabled] = useState(false);
+  const [householdVaultEnabled, setHouseholdVaultEnabled] = useState(false);
+  const [openAICompatibleName, setOpenAICompatibleName] = useState('OpenAI-compatible');
+  const [hasOpenAICompatible, setHasOpenAICompatible] = useState(false);
   const [aiCustomEndpoint, setAiCustomEndpoint] = useState<boolean | null>(null);
   const [webSearch, setWebSearch] = useState<{ engines: WebSearchEngineInfo[]; instance: string | null }>({ engines: [], instance: null });
   const [anilistRequiresAuth, setAnilistRequiresAuth] = useState(true);
@@ -496,6 +505,10 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
         setHasBuiltInTmdb(!!envApiKeys.hasBuiltInTmdb);
         setHasBuiltInMdblist(!!envApiKeys.hasBuiltInMdblist);
         setHasBuiltInGemini(!!envApiKeys.hasBuiltInGemini);
+        setHasOpenAICompatible(!!envApiKeys.hasOpenAICompatible);
+        setHouseholdOnboardingEnabled(!!envApiKeys.householdOnboardingEnabled);
+        setHouseholdVaultEnabled(!!envApiKeys.householdVaultEnabled);
+        setOpenAICompatibleName(envApiKeys.openAICompatibleName || 'OpenAI-compatible');
         setAiCustomEndpoint(!!envApiKeys.aiCustomEndpoint);
         setWebSearch({ engines: Array.isArray(envApiKeys.webSearch?.engines) ? envApiKeys.webSearch.engines : [], instance: envApiKeys.webSearch?.instance ?? null });
         setAnilistRequiresAuth(envApiKeys.anilistRequiresAuth ?? true);
@@ -581,7 +594,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <ConfigContext.Provider value={{ config, setConfig, addonVersion, resetConfig, auth, setAuth, hasBuiltInTvdb, hasBuiltInTmdb, hasBuiltInMdblist, hasBuiltInGemini, aiCustomEndpoint, webSearch, catalogTTL, maxCatalogs, collectionImportCatalogCap, maxEpisodeOrders, refreshInstanceLimits, isLoading, sessionId, setSessionId, anilistRequiresAuth, traktSearchEnabled, simklSearchEnabled, lumiereEnabled, jikanEnabled, aiCatalogMaxPerRequest, manifestFingerprint, manifestChangedSinceInstall, markManifestInstalled }}>
+    <ConfigContext.Provider value={{ config, setConfig, addonVersion, resetConfig, auth, setAuth, hasBuiltInTvdb, hasBuiltInTmdb, hasBuiltInMdblist, hasBuiltInGemini, hasOpenAICompatible, openAICompatibleName, householdOnboardingEnabled, householdVaultEnabled, createDefaultConfig: () => structuredClone(initialConfig), aiCustomEndpoint, webSearch, catalogTTL, maxCatalogs, collectionImportCatalogCap, maxEpisodeOrders, refreshInstanceLimits, isLoading, sessionId, setSessionId, anilistRequiresAuth, traktSearchEnabled, simklSearchEnabled, lumiereEnabled, jikanEnabled, aiCatalogMaxPerRequest, manifestFingerprint, manifestChangedSinceInstall, markManifestInstalled }}>
       {children}
     </ConfigContext.Provider>
   );

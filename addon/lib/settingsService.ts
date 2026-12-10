@@ -86,6 +86,7 @@ export function getSetting(key: string): string {
   const def = getSettingDefinition(key);
   if (!def) return '';
   const envVal = process.env[def.envVar] || (def.legacyEnvVar ? process.env[def.legacyEnvVar] : undefined);
+  if (def.serverOnly) return envVal || String(def.default);
   if (def.envOnly && envVal) return envVal;
   const dbVal = cache.get(key);
   if (dbVal !== undefined) return dbVal;
@@ -212,7 +213,7 @@ export function hasStoredValue(key: string): boolean {
 export function getAllSettings(): object[] {
   const disabledMap = evaluateDisabledState();
 
-  return SETTINGS_REGISTRY.map((def) => {
+  return SETTINGS_REGISTRY.filter(def => !def.serverOnly).map((def) => {
     const currentValue = getSetting(def.key);
     const hasEnvVar = originalEnv.has(def.envVar) || !!(process.env[def.envVar] && !cache.has(def.key))
       || !!(def.legacyEnvVar && process.env[def.legacyEnvVar] && !cache.has(def.key));

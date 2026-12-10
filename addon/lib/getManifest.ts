@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
+import { resolveProvider } from '../utils/recommendations/provider';
+import { available as hasOpenAICompatible } from '../utils/openai-compatible';
 require("dotenv").config();
 import { getGenreList } from "./getGenreList";
 import { getLanguages } from "./getLanguages";
@@ -1149,8 +1151,7 @@ async function getManifest(config: any, opts: { tags?: string[]; hiddenTags?: st
       if (userCatalog.id.startsWith('recommendations.')) {
         // Needs a history to read and a model to read it with.
         const hasHistory = readsHistory;
-        const hasModel = !!(config.apiKeys?.gemini || config.apiKeys?.openrouter
-          || process.env.GEMINI_API_KEY || process.env.BUILT_IN_GEMINI_API_KEY || process.env.OPENROUTER_API_KEY);
+        const hasModel = !!resolveProvider(config);
         return hasHistory && hasModel;
       }
       if (userCatalog.id.startsWith('movielens.')) {
@@ -1655,7 +1656,7 @@ async function getManifest(config: any, opts: { tags?: string[]; hiddenTags?: st
         id: 'gemini.search',
         type: 'other',
         provider: 'gemini.search',
-        enabled: engineEnabled['gemini.search'] !== false && config.search?.ai_enabled === true && (!!config.apiKeys?.gemini || !!config.apiKeys?.openrouter || !!process.env.BUILT_IN_GEMINI_API_KEY),
+        enabled: engineEnabled['gemini.search'] !== false && config.search?.ai_enabled === true && (config.search?.ai_provider === 'openai' ? hasOpenAICompatible() : (!!config.apiKeys?.gemini || !!config.apiKeys?.openrouter || !!process.env.BUILT_IN_GEMINI_API_KEY)),
         suffix: 'AI Search'
       }
     ];
