@@ -268,7 +268,11 @@ export function SaveProvider({ children }: { children: ReactNode }) {
       const savedVersion = Number(result?.configVersion);
       if (Number.isFinite(savedVersion) && savedVersion > 0) {
         baseVersion.current = savedVersion;
-        saves?.postMessage({ uuid: auth.userUUID ?? result?.userUUID, version: savedVersion });
+        try {
+          saves?.postMessage({ uuid: auth.userUUID ?? result?.userUUID, version: savedVersion });
+        } catch {
+          // A closing tab must not turn a persisted save into a reported failure.
+        }
       }
       if (!isAuthenticated && result?.userUUID) {
         setAuth({ authenticated: true, userUUID: result.userUUID, password, installUrl: result.installUrl ?? null });
