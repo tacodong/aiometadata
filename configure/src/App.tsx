@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Header } from './components/layout/Header';
 import { SettingsLayout } from './components/SettingsLayout';
 import { AdminProvider } from './contexts/AdminContext';
@@ -9,8 +10,17 @@ import { useConfig } from './contexts/ConfigContext';
 import { isOwnPage } from './lib/ownPage';
 import OwnPage from './components/dashboard/OwnPage';
 
+const PersonalOnboarding = lazy(() => import('./household/PersonalOnboarding').then(module => ({ default: module.PersonalOnboarding })));
+
 function AppContent() {
-  const { config } = useConfig();
+  const { config, householdOnboardingEnabled } = useConfig();
+  const wantsPersonalSetup = () => new URLSearchParams(window.location.search).get('setup') === 'personal';
+  const [personalSetup, setPersonalSetup] = useState(wantsPersonalSetup);
+  useEffect(() => {
+    const changed = () => setPersonalSetup(wantsPersonalSetup());
+    window.addEventListener('popstate', changed);
+    return () => window.removeEventListener('popstate', changed);
+  }, []);
   const isDashboardMode = !!(window as any).DASHBOARD_MODE;
 
   if (isDashboardMode) {
@@ -35,7 +45,9 @@ function AppContent() {
             />
           )}
 
-          <SettingsLayout />
+          {householdOnboardingEnabled && personalSetup ? (
+            <Suspense fallback={<p>Loading setup…</p>}><PersonalOnboarding /></Suspense>
+          ) : <SettingsLayout />}
         </div>
         <Toaster />
       </div>

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
+import { householdOnboardingEnabled, householdVaultBase } from './household/settings';
+import { registerHouseholdVault } from './household/vault';
 import { configureCapabilities as openAICompatibleCapabilities } from './utils/openai-compatible';
 const express = require("express");
 const favicon = require('serve-favicon');
@@ -656,6 +658,8 @@ const respond = function (req, res, data, opts?) {
       hasBuiltInMdblist: !!getSetting('BUILT_IN_MDBLIST_API_KEY'),
       hasBuiltInGemini: !!getSetting('BUILT_IN_GEMINI_API_KEY'),
       ...openAICompatibleCapabilities(),
+      householdOnboardingEnabled: householdOnboardingEnabled(),
+      householdVaultEnabled: !!householdVaultBase(),
       aiCustomEndpoint: require('./utils/ai-endpoint').isCustomAiEndpoint(),
       webSearch: require('./utils/webSearch').webSearchInfo(),
       catalogTTL: parseInt(getSetting('CATALOG_TTL') || String(24 * 60 * 60), 10),
@@ -7130,6 +7134,8 @@ addon.get(["/dashboard", "/dashboard/{*page}"], (req, res) => {
     res.status(500).send('Error loading dashboard');
   }
 });
+
+registerHouseholdVault(addon);
 
 addon.get('/api/config/addon-info', (req, res) => {
   res.setHeader('Cache-Control', 'private, max-age=300');

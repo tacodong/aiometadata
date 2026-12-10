@@ -47,6 +47,8 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     ['OPENAI_COMPAT_NAME', 'Responses API provider display name'],
     ['OPENAI_COMPAT_RETRY_502_CODES', 'Responses API HTTP 502 retry codes'],
     ['OPENAI_COMPAT_PICKS_TIMEOUT', 'Responses API ranking timeout in seconds'],
+    ['HOUSEHOLD_ONBOARDING_ENABLED', 'Enable household guided setup'],
+    ['HOUSEHOLD_VAULT_URL', 'Household vault service base URL'],
   ].map(([key, label]): SettingDefinition => ({
     key, envVar: key, label, description: label, category: 'API Keys',
     type: 'string', default: '', envOnly: true, serverOnly: true,
