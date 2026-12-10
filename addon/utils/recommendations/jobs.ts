@@ -43,7 +43,7 @@ function profileFailure(config: any, rows: any[]): string {
 
   const watched = rows.filter(isWatched).length;
   if (watched < 10) return `Not enough watch history to build a profile: ${watched} of the 10 watched titles needed`;
-  if (!resolveProvider(config)) return 'No AI provider is configured: set a Gemini or OpenRouter key';
+  if (!resolveProvider(config)) return 'No usable AI provider is configured for recommendations';
 
   const effort = reasoningEffort(config);
   return effort === 'high' || effort === 'medium'

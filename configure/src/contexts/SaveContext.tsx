@@ -101,6 +101,7 @@ export function SaveProvider({ children }: { children: ReactNode }) {
     hasBuiltInTmdb,
     hasBuiltInTvdb,
     hasBuiltInGemini,
+    hasOpenAICompatible,
     isLoading: contextLoading,
     manifestChangedSinceInstall,
     markManifestInstalled,
@@ -123,10 +124,10 @@ export function SaveProvider({ children }: { children: ReactNode }) {
   const [isInstallOpen, setIsInstallOpen] = useState(false);
   const [installUrl, setInstallUrl] = useState("");
 
-  const caps = { hasBuiltInTmdb, hasBuiltInTvdb, hasBuiltInGemini };
+  const caps = { hasBuiltInTmdb, hasBuiltInTvdb, hasBuiltInGemini, hasOpenAICompatible };
   const missingKeys = useMemo(
     () => (contextLoading ? [] : missingRequiredKeys(config, caps)),
-    [config, hasBuiltInTmdb, hasBuiltInTvdb, hasBuiltInGemini, contextLoading] // eslint-disable-line react-hooks/exhaustive-deps
+    [config, hasBuiltInTmdb, hasBuiltInTvdb, hasBuiltInGemini, hasOpenAICompatible, contextLoading] // eslint-disable-line react-hooks/exhaustive-deps
   );
   const saveBlockedBy = useMemo(() => householdIssue(config, auth.userUUID ?? ''), [config, auth.userUUID]);
   const canSave = !contextLoading && missingKeys.length === 0 && saveBlockedBy === null;

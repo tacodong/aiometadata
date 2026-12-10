@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
+import { configureCapabilities as openAICompatibleCapabilities } from './utils/openai-compatible';
 const express = require("express");
 const favicon = require('serve-favicon');
 const fs = require('fs');
@@ -654,6 +655,7 @@ const respond = function (req, res, data, opts?) {
       hasBuiltInTmdb: !!getSetting('BUILT_IN_TMDB_API_KEY'),
       hasBuiltInMdblist: !!getSetting('BUILT_IN_MDBLIST_API_KEY'),
       hasBuiltInGemini: !!getSetting('BUILT_IN_GEMINI_API_KEY'),
+      ...openAICompatibleCapabilities(),
       aiCustomEndpoint: require('./utils/ai-endpoint').isCustomAiEndpoint(),
       webSearch: require('./utils/webSearch').webSearchInfo(),
       catalogTTL: parseInt(getSetting('CATALOG_TTL') || String(24 * 60 * 60), 10),

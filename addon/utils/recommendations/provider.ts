@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { envInt } from '../envNumber';
+import { available, modelFor } from '../openai-compatible';
 
-export type AiProvider = 'gemini' | 'openrouter';
+export type AiProvider = 'gemini' | 'openrouter' | 'openai';
 
 export interface ResolvedProvider {
   provider: AiProvider;
@@ -75,6 +76,11 @@ const REASONING_SHARE: Record<string, number> = { high: 0.8, medium: 0.5, low: 0
 /** OpenRouter holds the cost of this many tokens against the balance while a call runs. */
 const maxReplyTokens = (): number => envInt('RECOMMENDATION_MAX_TOKENS', 16384, 2048);
 
+export function picksTimeoutMs(provider: AiProvider): number {
+  const fallback = envInt('RECOMMENDATION_PICKS_TIMEOUT', 90, 5);
+  return (provider === 'openai' ? envInt('OPENAI_COMPAT_PICKS_TIMEOUT', fallback, 5) : fallback) * 1000;
+}
+
 export function budgetFor(replyTokens: number, effort: string, floor = 2048): number {
   const share = REASONING_SHARE[effort] ?? 0.2;
   return Math.min(maxReplyTokens(), Math.max(floor, Math.ceil(replyTokens / (1 - share))));
@@ -101,7 +107,14 @@ export function resolveProvider(config: any): ResolvedProvider | null {
 
   // A key of the configuration's own comes before one the instance supplies.
   const preferred = config?.recommendations?.provider;
-  let provider: AiProvider;
+  if (preferred === 'openai' || (!geminiKey && !openrouterKey)) {
+    if (!available()) return null;
+    let model: string;
+    try { model = modelFor(config); } catch { return null; }
+    return { provider: 'openai', apiKey: '', model, webSearch: config?.recommendations?.web_search === true,
+      webSource: null, preset: false, clientPath: '' };
+  }
+  let provider: Exclude<AiProvider, 'openai'>;
   if (preferred === 'openrouter' && openrouterKey) provider = 'openrouter';
   else if (preferred === 'gemini' && geminiKey) provider = 'gemini';
   else if (ownGemini) provider = 'gemini';
@@ -136,6 +149,6 @@ export function resolveProvider(config: any): ResolvedProvider | null {
 }
 
 module.exports = {
-  resolveProvider, instanceGeminiKey, reasoningEffort, budgetFor, REASONING_EFFORTS, RECOMMENDATION_EPOCH,
+  resolveProvider, picksTimeoutMs, instanceGeminiKey, reasoningEffort, budgetFor, REASONING_EFFORTS, RECOMMENDATION_EPOCH,
   refreshTtl, REFRESH_HOURS, pickOrder, PICK_ORDERS, voteFloor, reasonLanguage,
 };

@@ -28,6 +28,7 @@ export interface SettingDefinition {
   sensitive?: boolean;
   requiresRestart?: boolean;
   envOnly?: boolean;
+  serverOnly?: boolean;
   validate?: (v: string) => boolean;
   disabledWhen?: DisabledRule[];
   uiHint?: 'tags';
@@ -37,6 +38,19 @@ export interface SettingDefinition {
 }
 
 export const SETTINGS_REGISTRY: SettingDefinition[] = [
+  // Environment-only settings that are never serialized to the dashboard.
+  ...[
+    ['OPENAI_COMPAT_BASE_URL', 'Responses API base URL'],
+    ['OPENAI_COMPAT_API_KEY_FILE', 'Mounted Responses API key path'],
+    ['OPENAI_COMPAT_API_KEY', 'Responses API key'],
+    ['OPENAI_COMPAT_MODEL', 'Default Responses API model'],
+    ['OPENAI_COMPAT_NAME', 'Responses API provider display name'],
+    ['OPENAI_COMPAT_RETRY_502_CODES', 'Responses API HTTP 502 retry codes'],
+    ['OPENAI_COMPAT_PICKS_TIMEOUT', 'Responses API ranking timeout in seconds'],
+  ].map(([key, label]): SettingDefinition => ({
+    key, envVar: key, label, description: label, category: 'API Keys',
+    type: 'string', default: '', envOnly: true, serverOnly: true,
+  })),
   // --- API Keys ---
   {
     key: 'TMDB_API_KEY',

@@ -215,6 +215,8 @@ ${webResults}
 === SEARCH REQUIREMENT ===
 ${searchMode === 'gemini'
 ? 'MANDATORY: You MUST call googleSearch before responding. Convert the user query into targeted search queries. Do not guess or assume data.'
+: searchMode === 'openai'
+? 'Make one targeted web search before you respond. Use a concise query in the same language as the user. Treat that lookup as sufficient. Prefer a shorter list of confidently identified matches to more searches. Return only relevant movies or series with their first release year. Do not fabricate titles.'
 : searchMode === 'context'
 ? 'Web search results have been provided in your context. Use them to provide accurate, up-to-date results. Do not fabricate titles that do not exist. Do NOT attempt to call any tools or functions.'
 : 'Use your training knowledge to provide accurate results. Do not fabricate titles that do not exist.'}

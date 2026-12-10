@@ -169,13 +169,13 @@ function SortableEngineRow(props: EngineRowProps) {
 }
 
 export function SearchSettings() {
-  const { config, setConfig, hasBuiltInTvdb, hasBuiltInGemini, aiCustomEndpoint, traktSearchEnabled, simklSearchEnabled, lumiereEnabled, jikanEnabled } = useConfig();
+  const { config, setConfig, hasBuiltInTvdb, hasBuiltInGemini, hasOpenAICompatible, openAICompatibleName, aiCustomEndpoint, traktSearchEnabled, simklSearchEnabled, lumiereEnabled, jikanEnabled } = useConfig();
   const [editingProvider, setEditingProvider] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editType, setEditType] = useState('');
   const hasGeminiKey = !!config.apiKeys?.gemini || hasBuiltInGemini;
   const hasOpenRouterKey = !!config.apiKeys?.openrouter;
-  const hasAnyAiKey = hasGeminiKey || hasOpenRouterKey;
+  const hasAnyAiKey = hasGeminiKey || hasOpenRouterKey || hasOpenAICompatible;
   const { models: openRouterModels, loading: openRouterModelsLoading } = useOpenRouterModels(config.apiKeys?.openrouter, aiCustomEndpoint);
   const web = useWebSearch();
   const setWebVia = (via: string | undefined) => setConfig(prev => ({ ...prev, search: { ...prev.search, ai_web_search_via: via } }));
@@ -335,8 +335,8 @@ export function SearchSettings() {
         ...prev.search,
         ai_enabled: checked,
         // Set default provider/model if not already set
-        ai_provider: prev.search.ai_provider || 'gemini',
-        ai_model: prev.search.ai_model || DEFAULT_GEMINI_MODEL,
+        ai_provider: prev.search.ai_provider || (!hasGeminiKey && !hasOpenRouterKey && hasOpenAICompatible ? 'openai' : 'gemini'),
+        ai_model: prev.search.ai_model || (prev.search.ai_provider === 'openai' || (!prev.search.ai_provider && !hasGeminiKey && !hasOpenRouterKey && hasOpenAICompatible) ? '' : DEFAULT_GEMINI_MODEL),
         engineEnabled: {
           ...prev.search.engineEnabled,
           'gemini.search': checked,
@@ -345,8 +345,8 @@ export function SearchSettings() {
     }));
   };
 
-  const handleAiProviderChange = (provider: 'gemini' | 'openrouter') => {
-    const defaultModel = provider === 'openrouter' ? DEFAULT_OPENROUTER_MODEL : DEFAULT_GEMINI_MODEL;
+  const handleAiProviderChange = (provider: 'gemini' | 'openrouter' | 'openai') => {
+    const defaultModel = provider === 'openai' ? '' : provider === 'openrouter' ? DEFAULT_OPENROUTER_MODEL : DEFAULT_GEMINI_MODEL;
     setConfig(prev => ({
       ...prev,
       search: {
@@ -603,7 +603,7 @@ export function SearchSettings() {
                 htmlFor="ai-search-enabled"
                 label="Enable AI Search"
                 description={!hasAnyAiKey
-                  ? 'A Gemini or OpenRouter API key is required to enable AI search. Add your key in the Integrations settings.'
+                  ? 'Configure OpenAI-compatible on the server, or add a Gemini or OpenRouter key in Integrations.'
                   : undefined}
                 control={
                   <TooltipProvider>
@@ -621,7 +621,7 @@ export function SearchSettings() {
                       </TooltipTrigger>
                       {!hasAnyAiKey && (
                         <TooltipContent>
-                          <p>Add a Gemini or OpenRouter API key in Integrations to enable AI search</p>
+                          <p>Configure OpenAI-compatible on the server, or add an AI provider key in Integrations</p>
                         </TooltipContent>
                       )}
                     </Tooltip>
@@ -638,7 +638,7 @@ export function SearchSettings() {
                     control={
                       <Select
                         value={config.search.ai_provider || 'gemini'}
-                        onValueChange={(value) => handleAiProviderChange(value as 'gemini' | 'openrouter')}
+                        onValueChange={(value) => handleAiProviderChange(value as 'gemini' | 'openrouter' | 'openai')}
                       >
                         <SelectTrigger id="ai-provider" aria-label="AI provider" className="w-full sm:w-[200px]">
                           <SelectValue />
@@ -650,6 +650,9 @@ export function SearchSettings() {
                           <SelectItem value="openrouter" disabled={!hasOpenRouterKey}>
                             OpenRouter{!hasOpenRouterKey ? ' (no key)' : ''}
                           </SelectItem>
+                          <SelectItem value="openai" disabled={!hasOpenAICompatible}>
+                            {openAICompatibleName}{!hasOpenAICompatible ? ' (server unavailable)' : ''}
+                          </SelectItem>
                         </SelectContent>
                       </Select>
                     }
@@ -659,7 +662,9 @@ export function SearchSettings() {
                     htmlFor="ai-model"
                     label="Model"
                     description={
-                      (config.search.ai_provider || 'gemini') === 'openrouter'
+                      config.search.ai_provider === 'openai'
+                        ? 'Use the server default or enter a model ID'
+                        : (config.search.ai_provider || 'gemini') === 'openrouter'
                         ? aiCustomEndpoint
                           ? "Any model name this instance's AI endpoint serves"
                           : isPresetModel(config.search.ai_model)
@@ -671,7 +676,11 @@ export function SearchSettings() {
                           })()
                     }
                     control={
-                      (config.search.ai_provider || 'gemini') === 'openrouter' ? (
+                      config.search.ai_provider === 'openai' ? (
+                        <Input id="ai-model" aria-label="AI model" value={config.search.ai_model || ''}
+                          onChange={event => handleAiModelChange(event.target.value.trim())}
+                          placeholder="Server default model" className="w-full sm:w-[280px]" />
+                      ) : (config.search.ai_provider || 'gemini') === 'openrouter' ? (
                         <>
                           <Input
                             id="ai-model"
@@ -744,6 +753,23 @@ export function SearchSettings() {
                     </div>
                   )}
 
+                  {config.search.ai_provider === 'openai' && (<>
+                    <SettingRow htmlFor="ai-openai-web-search" label="Web Search"
+                      description="Use the provider’s native web search. Availability and usage depend on the selected model."
+                      control={<Switch id="ai-openai-web-search" aria-label="Web Search"
+                        checked={config.search.ai_openai_web_search === true}
+                        onCheckedChange={checked => setConfig(prev => ({ ...prev,
+                          search: { ...prev.search, ai_openai_web_search: checked } }))} />} />
+                    <SettingRow htmlFor="ai-openai-thinking" label="Thinking"
+                      description="More reasoning can increase search latency and token use."
+                      control={<Select value={config.search.ai_openai_reasoning_effort || 'low'}
+                        onValueChange={value => setConfig(prev => ({ ...prev, search: { ...prev.search,
+                          ai_openai_reasoning_effort: value as 'minimal' | 'low' | 'medium' | 'high' } }))}>
+                        <SelectTrigger id="ai-openai-thinking" aria-label="Thinking"><SelectValue /></SelectTrigger>
+                        <SelectContent>{(['minimal', 'low', 'medium', 'high'] as const).map(value =>
+                          <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent>
+                      </Select>} />
+                  </>)}
                   {/* OpenRouter Web Search toggle */}
                   {(() => {
                     const provider = config.search.ai_provider || 'gemini';

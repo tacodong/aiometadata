@@ -1447,3 +1447,24 @@ MAL_WARMUP_LOG_LEVEL=silent
 For more information, see:
 - [MAL Warmup Documentation](./MAL_WARMUP.md)
 - [Main README](../README.md)
+
+### Server-held OpenAI-compatible provider
+
+These settings configure a separate Responses API provider for AI Search and
+Recommendations. They do not replace `OPENROUTER_BASE_URL` or change existing
+provider selections. Configure them in the server environment, not an addon profile.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `OPENAI_COMPAT_BASE_URL` | Unset | HTTP(S) API base, for example `https://gateway.example.com/v1`. The server appends `/responses`. Embedded credentials, query strings, fragments and redirects are not allowed. |
+| `OPENAI_COMPAT_API_KEY_FILE` | Unset | Path to a mounted, protected key file. When set, it takes precedence over `OPENAI_COMPAT_API_KEY`; an unreadable or empty file does not fall back to the environment key. |
+| `OPENAI_COMPAT_API_KEY` | Unset | Server-owned API key used when no key file is set. |
+| `OPENAI_COMPAT_MODEL` | Unset | Default model ID when a profile leaves its model blank. A usable model ID is required when running a request. |
+| `OPENAI_COMPAT_NAME` | `OpenAI-compatible` | Public display label shown in Configure. Do not put a secret or private URL here. |
+| `OPENAI_COMPAT_RETRY_502_CODES` | Unset (disabled) | Comma-separated JSON `error.code` values. An HTTP 502 with a matching code is replayed once with the identical request and original timeout. This can incur a second inference attempt. No other errors or incomplete responses are retried. |
+| `OPENAI_COMPAT_PICKS_TIMEOUT` | `RECOMMENDATION_PICKS_TIMEOUT`, then `90` | Timeout in seconds for this provider's recommendation ranking pass only, minimum 5 seconds. |
+
+The endpoint and credential are not part of profile settings or exports. The
+provider receives search queries and, when generating recommendations, viewing
+history. Use an endpoint you trust; `store: false` does not determine its logging
+or retention policy. Web search and reasoning options depend on model support.

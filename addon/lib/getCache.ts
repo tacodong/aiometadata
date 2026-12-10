@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
 import { metaTextCacheSignature, searchMetadataCacheSuffix } from '../utils/originalLanguageMetadata';
+import { getSetting } from './settingsService';
 import { LRUCache } from 'lru-cache';
 import { readsBySeason, seasonNumberingProfile, withEpisodeOrder } from '../utils/episodeOrder';
 import { applyContentRatingProjection, ratingLinkNames, stripRatingLinks } from '../utils/contentRating';
@@ -1822,6 +1823,12 @@ async function cacheWrapSearch(userUUID: string, searchKey: string, method: () =
     aiModel: config.search?.ai_model || '',
     aiWebSearch: config.search?.ai_web_search || false,
     aiOpenrouterWebSearch: config.search?.ai_openrouter_web_search !== false,
+    ...(config.search?.ai_provider === 'openai' ? {
+      aiOpenaiWebSearch: config.search.ai_openai_web_search === true,
+      ...(config.search.ai_openai_web_search === true ? { aiOpenaiGroundedPromptVersion: 1 } : {}),
+      aiOpenaiReasoning: config.search.ai_openai_reasoning_effort || 'low',
+      aiOpenaiDefaultModel: String(config.search.ai_model || '').trim() ? '' : getSetting('OPENAI_COMPAT_MODEL').trim(),
+    } : {}),
     // Only a configuration that chose an engine carries it, so every other one keeps the key it had.
     ...(config.search?.ai_web_search_via ? { aiWebSearchVia: config.search.ai_web_search_via } : {}),
   };
