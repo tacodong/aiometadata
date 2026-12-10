@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
+import { createHash } from 'node:crypto';
+import { normalizeOriginalLanguageOnly } from './originalLanguageOnly.mjs';
 import languages from '@cospired/i18n-iso-languages';
 
 // Apply after building the usual profile-language search card or title details.
@@ -30,9 +32,17 @@ type TmdbSource = {
 const isChinese = (language: string) => language === 'zh' || language === 'cn';
 const baseLanguage = (locale: string) => locale.toLowerCase().split('-')[0];
 
-export function wantsOriginalSearchText(enabled: unknown, originalLanguage: string | undefined, locale: string): boolean {
-  if (enabled !== true || !originalLanguage) return false;
+type OriginalLanguageConfig = {
+  preferOriginalLanguageSearch?: unknown;
+  originalLanguageOnly?: unknown;
+};
+
+export function wantsOriginalSearchText(config: OriginalLanguageConfig | undefined, originalLanguage: string | undefined, locale: string): boolean {
+  if (config?.preferOriginalLanguageSearch !== true || !originalLanguage) return false;
   const original = originalLanguage.toLowerCase();
+  const base = baseLanguage(original);
+  const allowed = normalizeOriginalLanguageOnly(config.originalLanguageOnly);
+  if (allowed.length && !allowed.includes(isChinese(base) ? 'zh' : base)) return false;
   // Chinese needs locale-aware script selection even when the base languages match.
   return isChinese(original) || original !== baseLanguage(locale);
 }
@@ -48,15 +58,16 @@ function chineseRegions(original: string, locale: string): string[] {
 }
 
 /** TVDB text and artwork use ISO 639-2 codes, with provider-specific script aliases. */
-export function originalTvdbLanguageCodes(enabled: unknown, originalLanguage: string | undefined, locale: string): string[] {
-  if (enabled !== true || !originalLanguage) return [];
+export function originalTvdbLanguageCodes(config: OriginalLanguageConfig | undefined, originalLanguage: string | undefined, locale: string): string[] {
+  if (!originalLanguage) return [];
   const code = originalLanguage.toLowerCase();
-  if (['zho', 'zhtw', 'chi', 'zh'].includes(code)) {
+  const chinese = ['zho', 'zhtw', 'chi', 'zh'].includes(code);
+  const base = chinese ? 'zh' : languages.toAlpha2(code);
+  if (!wantsOriginalSearchText(config, base, locale)) return [];
+  if (chinese) {
     const scripts = chineseRegions('zh', locale).map(region => region === 'TW' || region === 'HK' ? 'zhtw' : 'zho');
     return [...new Set(scripts), 'chi', 'zh'];
   }
-  const base = languages.toAlpha2(code);
-  if (!wantsOriginalSearchText(enabled, base, locale)) return [];
   if (base === 'pt') return code === 'pt' ? ['pt', 'por'] : ['por', 'pt'];
   return [code];
 }
@@ -115,17 +126,17 @@ function originalTitle(type: string, source: TmdbSource, translation?: Translati
     : nonBlank(translation?.name) ?? nonBlank(source.original_name);
 }
 
-export function replacesOriginalMetaName(type: string, name: string | undefined, source: TmdbSource, locale: string, enabled: unknown): boolean {
-  if (!wantsOriginalSearchText(enabled, source.original_language, locale)) return false;
+export function replacesOriginalMetaName(type: string, name: string | undefined, source: TmdbSource, locale: string, config: OriginalLanguageConfig | undefined): boolean {
+  if (!wantsOriginalSearchText(config, source.original_language, locale)) return false;
   const title = originalTitle(type, source, pickTranslation(source, source.original_language!.toLowerCase(), locale)?.data);
   return !!title && title !== name;
 }
 
 export function localizeOriginalMeta<T extends { type: string; name?: string; description?: string }>(
-  card: T, source: TmdbSource, locale: string, enabled: unknown,
+  card: T, source: TmdbSource, locale: string, config: OriginalLanguageConfig | undefined,
   formatOverview: (overview: string) => string = overview => overview,
 ): T {
-  if ((card.type !== 'movie' && card.type !== 'series') || !wantsOriginalSearchText(enabled, source.original_language, locale)) return card;
+  if ((card.type !== 'movie' && card.type !== 'series') || !wantsOriginalSearchText(config, source.original_language, locale)) return card;
   const translation = pickTranslation(source, source.original_language!.toLowerCase(), locale)?.data;
   const title = originalTitle(card.type, source, translation);
   const overview = nonBlank(translation?.overview);
@@ -145,12 +156,19 @@ export function localizeOriginalMeta<T extends { type: string; name?: string; de
 
 export { localizeOriginalMeta as localizeOriginalSearchCard };
 
+/** A separate cache namespace only for profiles that restrict the enabled preference. */
+export function originalLanguageRestrictionSuffix(config: OriginalLanguageConfig | undefined): string {
+  if (config?.preferOriginalLanguageSearch !== true) return '';
+  const codes = normalizeOriginalLanguageOnly(config.originalLanguageOnly);
+  return codes.length ? `-only-${createHash('sha256').update(codes.join(',')).digest('hex').slice(0, 16)}` : '';
+}
+
 /** Keep the existing off/default cache namespace; opted-in cards are separate. */
-export function searchMetadataCacheSuffix(enabled: unknown): string {
-  return enabled === true ? ':original-language-logo-v1' : '';
+export function searchMetadataCacheSuffix(config: OriginalLanguageConfig | undefined): string {
+  return config?.preferOriginalLanguageSearch === true ? `:original-language-logo-v1${originalLanguageRestrictionSuffix(config)}` : '';
 }
 
 /** Separate localized title details without adding a segment to the component-key layout. */
-export function metaTextCacheSignature(hash: string, enabled: unknown): string {
-  return enabled === true ? `${hash}-original-language-logo-v2` : hash;
+export function metaTextCacheSignature(hash: string, config: OriginalLanguageConfig | undefined): string {
+  return config?.preferOriginalLanguageSearch === true ? `${hash}-original-language-logo-v2${originalLanguageRestrictionSuffix(config)}` : hash;
 }

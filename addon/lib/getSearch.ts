@@ -601,7 +601,7 @@ async function performTmdbSearch(type: string, query: string, language: string, 
         const originalLanguage = media.original_language || null;
         const langSet = new Set([langCode, 'en', 'null']);
         if (originalLanguage) langSet.add(originalLanguage);
-        if (originalLanguage && wantsOriginalSearchText(config.preferOriginalLanguageSearch, originalLanguage, language)) {
+        if (originalLanguage && wantsOriginalSearchText(config, originalLanguage, language)) {
           for (const lang of originalLogoLanguages(originalLanguage)) langSet.add(lang);
         }
         const imageLanguages = Array.from(langSet).join(',');
@@ -945,7 +945,7 @@ function withOriginalSearchText(card: any, media: any, details: any, language: s
     origin_country: media.origin_country?.length ? media.origin_country : Utils.tmdbOriginCountries(details),
     translations: details?.translations,
     images: details?.images,
-  }, language, true, overview => Utils.addMetaProviderAttribution(overview, 'TMDB', config));
+  }, language, config, overview => Utils.addMetaProviderAttribution(overview, 'TMDB', config));
 }
 
 function fetchLightSearchDetails(media: any, mediaType: string, language: string, config: any, parts: string[]): Promise<any> {
@@ -962,7 +962,7 @@ function fetchLightSearchDetails(media: any, mediaType: string, language: string
 async function hydrateLight(media: any, mediaType: string, language: string, config: any, genreList: any[]): Promise<any> {
   const parts: string[] = [];
   if (excludesAdult(config) && looksAdultSuspect(media)) parts.push('keywords');
-  if (wantsOriginalSearchText(config.preferOriginalLanguageSearch, media.original_language, language)) parts.push('translations');
+  if (wantsOriginalSearchText(config, media.original_language, language)) parts.push('translations');
   const details = await fetchLightSearchDetails(media, mediaType, language, config, parts);
   const keywords = details?.keywords;
 
@@ -1303,7 +1303,7 @@ async function performTmdbPeopleSearch(type: string, query: string, language: st
         host, mediaType, stremioId, posterPath, language, config
       );
 
-      const details = wantsOriginalSearchText(config.preferOriginalLanguageSearch, media.original_language, language)
+      const details = wantsOriginalSearchText(config, media.original_language, language)
         ? await fetchLightSearchDetails(media, mediaType, language, config, ['translations'])
         : null;
       return withOriginalSearchText({
@@ -1390,12 +1390,12 @@ async function matchAndEnrichFromTMDB(suggestion: { title: string; year: string 
 
     const tmdbId = match.id;
     const originalLanguage = match.original_language || null;
-    const translationAppend = wantsOriginalSearchText(config.preferOriginalLanguageSearch, originalLanguage, language)
+    const translationAppend = wantsOriginalSearchText(config, originalLanguage, language)
       ? ',translations' : '';
     const langCode = language.split('-')[0];
     const langSet = new Set([langCode, 'en', 'null']);
     if (originalLanguage) langSet.add(originalLanguage);
-    if (originalLanguage && wantsOriginalSearchText(config.preferOriginalLanguageSearch, originalLanguage, language)) {
+    if (originalLanguage && wantsOriginalSearchText(config, originalLanguage, language)) {
       for (const lang of originalLogoLanguages(originalLanguage)) langSet.add(lang);
     }
     const imageLanguages = Array.from(langSet).join(',');

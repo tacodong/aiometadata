@@ -11,6 +11,18 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: ['locale', 'translation', 'subtitle'],
   },
   {
+    id: 'general.preferOriginalLanguageSearch', section: 'general', anchor: 'prefer-original-language-search',
+    label: 'Prefer original-language titles and synopses',
+    description: 'Use original-language titles, synopses, and matching logos in supported search results, AI Search, and TMDB or TVDB title details.',
+    keywords: ['title', 'synopsis', 'language', 'translation', 'details', 'meta', 'logo'],
+  },
+  {
+    id: 'general.originalLanguageOnly', section: 'general', anchor: 'prefer-original-language-search',
+    label: 'Original languages to prefer',
+    description: 'When original-language titles are enabled, choose which original languages to prefer, or leave empty for all languages.',
+    keywords: ['language', 'filter', 'allowlist', 'restrict', 'Chinese', 'Japanese', 'Korean'],
+  },
+  {
     id: 'general.timezone', section: 'general', anchor: 'timezone',
     label: 'Timezone',
     description: 'For calendar-based features (e.g., Trakt Calendar).',
@@ -544,12 +556,6 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   },
 
   // ── Search — sections/SearchSettings.tsx ──
-  {
-    id: 'search.preferOriginalLanguageSearch', section: 'search', anchor: 'prefer-original-language-search',
-    label: 'Prefer original-language titles and synopses',
-    description: 'Use original-language text when available in TMDB and AI Search results and on TMDB-backed title details pages.',
-    keywords: ['title', 'synopsis', 'language', 'translation', 'details', 'meta'],
-  },
   // Eight engine rows, anchors `search-engine-${slot.id}` from SEARCH_SLOTS.
   {
     id: 'search.engineMovie', section: 'search', anchor: 'search-engine-movie',

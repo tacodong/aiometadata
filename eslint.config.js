@@ -68,7 +68,7 @@ module.exports = tseslint.config(
   },
   {
     // .mjs files are ES modules wherever they live.
-    files: ["scripts/**/*.mjs"],
+    files: ["addon/**/*.mjs", "scripts/**/*.mjs"],
     extends: [js.configs.recommended],
     languageOptions: {
       ecmaVersion: 2022,

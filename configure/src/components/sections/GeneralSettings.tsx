@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
+import { ChevronDown } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { normalizeOriginalLanguageOnly } from '../../../../addon/utils/originalLanguageOnly.mjs';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -10,6 +14,12 @@ import { useConfig } from '@/contexts/ConfigContext';
 import { languageOptions } from '@/data/languages';
 import { ratingCountryCodes } from '@/data/ratingCountries';
 import { canonicalTimezone, timezoneOptionsWith } from '@/data/timezones';
+
+const originalLanguageOptions = new Map(languageOptions.map(({ value, label }) => [
+  value.split('-')[0], label.replace(/ \(.+\)$/, ''),
+]));
+originalLanguageOptions.delete('cn'); // The Chinese option also covers TMDB's Cantonese code.
+originalLanguageOptions.set('zh', 'Chinese (Simplified and Traditional)');
 
 const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
 const ratingCountryOptions = ratingCountryCodes
@@ -27,6 +37,17 @@ const castCountOptions = [
 export function GeneralSettings() {
   // Use our custom hook to get the current config and the function to update it
   const { config, setConfig } = useConfig();
+  const originalLanguageOnly = normalizeOriginalLanguageOnly(config.originalLanguageOnly);
+  const originalLanguageChoices = [...new Set([...originalLanguageOptions.keys(), ...originalLanguageOnly])]
+    .map(value => ({ value, label: originalLanguageOptions.get(value) ?? value.toUpperCase() }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+
+  const handleOriginalLanguageChoice = (code: string, checked: boolean) => {
+    setConfig(prev => {
+      const current = normalizeOriginalLanguageOnly(prev.originalLanguageOnly);
+      return { ...prev, originalLanguageOnly: checked ? [...current, code] : current.filter(value => value !== code) };
+    });
+  };
 
   // --- Handler Functions ---
   // These functions update the single state object, preserving the other values.
@@ -122,6 +143,59 @@ export function GeneralSettings() {
                 </SelectContent>
               </Select>
             </div>
+
+            <div className="flex items-center justify-between gap-4 p-3 rounded-lg hover:bg-accent/50 transition-colors">
+              <div className="min-w-0 flex-1">
+                <Label htmlFor="prefer-original-language-search" className="font-medium">
+                  Prefer original-language titles and synopses
+                </Label>
+                <p id="prefer-original-language-description" className="text-sm text-muted-foreground">
+                  Use original-language titles and synopses in supported search results, AI Search, and TMDB or TVDB title details. Use a matching logo when available.
+                </p>
+              </div>
+              <Switch
+                id="prefer-original-language-search"
+                aria-describedby="prefer-original-language-description"
+                checked={config.preferOriginalLanguageSearch === true}
+                onCheckedChange={checked => setConfig(prev => ({ ...prev, preferOriginalLanguageSearch: checked }))}
+              />
+            </div>
+            {config.preferOriginalLanguageSearch === true && (
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-3 rounded-lg hover:bg-accent/50 transition-colors">
+                <div className="min-w-[12rem] flex-1">
+                  <Label id="original-language-only-label" htmlFor="original-language-only" className="font-medium">Original languages to prefer</Label>
+                  <p id="original-language-only-description" className="text-sm text-muted-foreground">Leave empty to prefer all original languages.</p>
+                </div>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      id="original-language-only"
+                      variant="outline"
+                      aria-labelledby="original-language-only-label original-language-only-summary"
+                      aria-describedby="original-language-only-description"
+                      className="w-full sm:w-[200px] justify-between font-normal"
+                    >
+                      <span id="original-language-only-summary" className="truncate">
+                        {originalLanguageOnly.length ? `${originalLanguageOnly.length} selected` : 'All languages'}
+                      </span>
+                      <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
+                    {originalLanguageChoices.map(({ value, label }) => (
+                      <DropdownMenuCheckboxItem
+                        key={value}
+                        checked={originalLanguageOnly.includes(value)}
+                        onCheckedChange={checked => handleOriginalLanguageChoice(value, checked)}
+                        onSelect={event => event.preventDefault()}
+                      >
+                        {label}
+                      </DropdownMenuCheckboxItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-3 rounded-lg hover:bg-accent/50 transition-colors">
               <div className="min-w-[12rem] flex-1">

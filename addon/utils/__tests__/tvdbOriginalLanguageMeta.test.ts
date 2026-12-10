@@ -20,7 +20,7 @@ const translated = ({ name, overview }: typeof english, language: string) => ({ 
 // Run the real builders without initializing provider clients, Redis, or ID maps.
 async function build(type: 'movie' | 'series', locale: string, enabled: boolean | undefined,
   originalLanguage: string, originals: ReturnType<typeof translated>[],
-  enrichment?: (params: { append_to_response: string }) => unknown) {
+  enrichment?: (params: { append_to_response: string }) => unknown, originalLanguageOnly?: string[]) {
   const noValue = () => undefined;
   const noList = () => [];
   const module = { exports: {} };
@@ -59,7 +59,7 @@ async function build(type: 'movie' | 'series', locale: string, enabled: boolean 
       type: type === 'movie' ? 25 : 23, language, image: `https://images.test/${language}`,
     })),
   };
-  const args = [locale, { preferOriginalLanguageSearch: enabled, showMetaProviderAttribution: true }, undefined,
+  const args = [locale, { preferOriginalLanguageSearch: enabled, originalLanguageOnly, showMetaProviderAttribution: true }, undefined,
     { allIds: enrichment ? { tmdbId: 456 } : {} }];
   return type === 'movie' ? buildTvdbMovieResponse('tvdb:123', record, ...args)
     : buildTvdbSeriesResponse('tvdb:123', record, undefined, ...args, false, false);
@@ -98,6 +98,17 @@ for (const type of ['movie', 'series'] as const) {
     const direct = [translated(japanese, 'jpn')];
     assert.equal(JSON.stringify(await build(type, 'ja-JP', true, 'jpn', direct)),
       JSON.stringify(await build(type, 'ja-JP', false, 'jpn', direct)));
+  });
+
+  test(`TVDB ${type} honors zh for both script aliases and skips non-selected titles`, async () => {
+    for (const code of ['zho', 'zhtw']) {
+      const meta = await build(type, 'zh-TW', true, code, chinese, undefined, ['zh']);
+      assertText(meta, traditional);
+      assert.equal(meta.logo, 'https://images.test/zhtw');
+    }
+    const meta = await build(type, 'en-US', true, 'jpn', [translated(japanese, 'jpn')], undefined, ['zh']);
+    assertText(meta, english);
+    assert.equal(meta.logo, 'https://images.test/regular');
   });
 
   test(`TVDB ${type} keeps existing localized text when original translations are missing`, async () => {
