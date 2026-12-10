@@ -28,6 +28,7 @@ const { cp } = require("fs");
 const idMappings = require('./id-mappings.js');
 const { withEpisodeOrder } = require('../utils/episodeOrder');
 const { buildCertificationMap } = require('../utils/contentRating');
+const { localizeOriginalMeta } = require('../utils/originalLanguageMetadata');
 const { tmdbDetails, tvdbSeriesDetails, tvdbMovieDetails, tvmazeDetails, jikanDetails } = require('./metaDetails');
 const { resolveSeriesRuntime } = require('./tmdbSeriesRuntime');
 
@@ -1597,7 +1598,7 @@ async function buildTmdbMovieResponse(stremioId, movieData, language, config, us
   // Prefer user's language, fallback to English, then all available
   const finalTrailers = userLangTrailers.length > 0 ? userLangTrailers : (englishTrailers.length > 0 ? englishTrailers : allTrailers);
 
-  return {
+  const meta = {
     id: imdbId || stremioId,
     type: 'movie',
     _metaProvider: 'tmdb',
@@ -1630,6 +1631,8 @@ async function buildTmdbMovieResponse(stremioId, movieData, language, config, us
     ...tmdbDetails(movieData),
     ...stampIds(allIds),
   };
+  return localizeOriginalMeta(meta, movieData, language, config.preferOriginalLanguageSearch,
+    text => Utils.addMetaProviderAttribution(text, 'TMDB', config));
 }
 
 
@@ -2072,7 +2075,8 @@ async function buildTmdbSeriesResponse(stremioId, seriesData, language, config, 
   if (runtime) {
     meta.runtime = Utils.parseRunTime(runtime);
   }
-  return meta;
+  return localizeOriginalMeta(meta, seriesData, language, config.preferOriginalLanguageSearch,
+    text => Utils.addMetaProviderAttribution(text, 'TMDB', config));
 }
 
 async function buildTvdbMovieResponse(stremioId, movieData, language, config, userUUID, enrichmentData = {}, isAnime = false) {

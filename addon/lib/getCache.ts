@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-import { searchMetadataCacheSuffix } from '../utils/originalLanguageMetadata';
+import { metaTextCacheSignature, searchMetadataCacheSuffix } from '../utils/originalLanguageMetadata';
 import { LRUCache } from 'lru-cache';
 import { readsBySeason, seasonNumberingProfile, withEpisodeOrder } from '../utils/episodeOrder';
 import { applyContentRatingProjection, ratingLinkNames, stripRatingLinks } from '../utils/contentRating';
@@ -1019,6 +1019,7 @@ function getMetaSmartLockContextHash(config: any, metaId: string, type: string |
   const seasonNumbering = seasonNumberingProfile(config);
   return hashConfig({
     cacheContext: getMetaCacheContext(config, metaId, type, useShowPoster),
+    ...(config.preferOriginalLanguageSearch === true ? { preferOriginalLanguageSearch: true } : {}),
     projection: {
       blurThumbs: config.blurThumbs || false,
       displayAgeRating: config.displayAgeRating || false,
@@ -1058,7 +1059,7 @@ function buildMetaAliasCacheKey({ config, metaId, type, useShowPoster = false }:
       forceAnimeForDetectedImdb: config.providers?.forceAnimeForDetectedImdb || false,
     },
   };
-  return `meta-alias:${hashProfile(profile)}:${metaId}`;
+  return `meta-alias:${metaTextCacheSignature(hashProfile(profile), config.preferOriginalLanguageSearch)}:${metaId}`;
 }
 
 function buildMetaComponentCacheKeys({ config, metaId, type, useShowPoster = false }: { config: any; metaId: string; type: string | null; useShowPoster?: boolean }): Record<string, string> {
@@ -1075,7 +1076,7 @@ function buildMetaComponentCacheKeys({ config, metaId, type, useShowPoster = fal
     providerOptions: ctx.providerOptions,
   };
 
-  const commonHash = hashProfile(commonProvider);
+  const commonHash = metaTextCacheSignature(hashProfile(commonProvider), config.preferOriginalLanguageSearch);
   const posterHash = hashProfile({
     ...artCommon,
     artProvider: ctx.artProvider.poster,
@@ -1606,7 +1607,8 @@ async function cacheWrapCatalog(userUUID: string, catalogKey: string, method: ()
   }
 
   const catalogConfigString = JSON.stringify(catalogConfig);
-  const configHash = hashConfig(catalogConfigString);
+  // Some catalog pages contain full metas built through cacheWrapMetaSmart.
+  const configHash = metaTextCacheSignature(hashConfig(catalogConfigString), config.preferOriginalLanguageSearch);
   const catalogConfigShown = JSON.stringify(catalogConfig, (field, value) => (field === 'apiKeys' && value && typeof value === 'object' ? Object.keys(value) : value));
 
   let cacheTTL = CATALOG_TTL();

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-// No imports: search uses this after building the usual profile-language card.
+// Apply after building the usual profile-language search card or title details.
 
 type Translation = {
   iso_639_1: string;
@@ -57,7 +57,7 @@ function pickTranslation(source: TmdbSource, original: string, locale: string): 
 
 const nonBlank = (text: string | undefined) => typeof text === 'string' && text.trim() ? text : undefined;
 
-export function localizeOriginalSearchCard<T extends { type: string; name?: string; description?: string }>(
+export function localizeOriginalMeta<T extends { type: string; name?: string; description?: string }>(
   card: T, source: TmdbSource, locale: string, enabled: unknown,
   formatOverview: (overview: string) => string = overview => overview,
 ): T {
@@ -74,7 +74,14 @@ export function localizeOriginalSearchCard<T extends { type: string; name?: stri
   };
 }
 
+export { localizeOriginalMeta as localizeOriginalSearchCard };
+
 /** Keep the existing off/default cache namespace; opted-in cards are separate. */
 export function searchMetadataCacheSuffix(enabled: unknown): string {
   return enabled === true ? ':original-language' : '';
+}
+
+/** Separate localized title details without adding a segment to the component-key layout. */
+export function metaTextCacheSignature(hash: string, enabled: unknown): string {
+  return enabled === true ? `${hash}-original-language` : hash;
 }

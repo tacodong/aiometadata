@@ -541,10 +541,10 @@ export function SearchSettings() {
             <CardContent className="p-4 pt-6 flex items-center justify-between gap-4">
               <div className="min-w-0 flex-1">
                 <Label htmlFor="prefer-original-language-search" className="text-base font-medium">
-                  Prefer original-language search metadata
+                  Prefer original-language titles and synopses
                 </Label>
                 <p id="prefer-original-language-search-description" className="text-sm text-muted-foreground">
-                  Show original-language titles and synopses on TMDB and AI Search results when available.
+                  Use original-language text when available in TMDB and AI Search results and on TMDB-backed title details pages.
                 </p>
               </div>
               <Switch

@@ -546,9 +546,9 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   // ── Search — sections/SearchSettings.tsx ──
   {
     id: 'search.preferOriginalLanguageSearch', section: 'search', anchor: 'prefer-original-language-search',
-    label: 'Prefer original-language search metadata',
-    description: 'Show original-language titles and synopses on TMDB and AI Search results when available.',
-    keywords: ['title', 'synopsis', 'language', 'translation'],
+    label: 'Prefer original-language titles and synopses',
+    description: 'Use original-language text when available in TMDB and AI Search results and on TMDB-backed title details pages.',
+    keywords: ['title', 'synopsis', 'language', 'translation', 'details', 'meta'],
   },
   // Eight engine rows, anchors `search-engine-${slot.id}` from SEARCH_SLOTS.
   {
