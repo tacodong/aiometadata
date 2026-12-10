@@ -1826,7 +1826,9 @@ async function cacheWrapSearch(userUUID: string, searchKey: string, method: () =
 
   const searchConfigString = JSON.stringify(searchConfig);
   const configHash = hashConfig(searchConfigString);
-  const searchSignature = `${configHash}${searchMetadataCacheSuffix(config.preferOriginalLanguageSearch)}`;
+  // Old AI entries may contain missed or incorrect matches from ASCII-only title comparison.
+  const matcherVersion = searchEngine === 'gemini.search' ? ':unicode-title-v1' : '';
+  const searchSignature = `${configHash}${searchMetadataCacheSuffix(config.preferOriginalLanguageSearch)}${matcherVersion}`;
   const key = `search:${searchSignature}:${searchKey}`;
   const searchSig = shortSignature(searchSignature);
   cacheLogger.debug(`[Search] Key detail [sig:${searchSig}]`);

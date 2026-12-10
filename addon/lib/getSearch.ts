@@ -30,6 +30,7 @@ import { fetchLumiereSearch, fetchLumierePeopleSearch, type LumiereResult } from
 import { lumiereApiBase } from '../utils/lumiereLists.js';
 import { mapWithConcurrency, mapWithLimit } from '../utils/concurrency.js';
 import { localizeOriginalSearchCard, wantsOriginalSearchText } from '../utils/originalLanguageMetadata';
+import { matchesSearchTitle, normalizeSearchTitle } from '../utils/searchTitleMatching';
 import { throwIfSearchSuperseded, isSearchSuperseded } from './searchSupersede';
 const idMappings: any = require('./id-mappings');
 
@@ -406,16 +407,6 @@ async function performKitsuSearch(type: string, query: string, language: string,
 }
 
 
-
-function normalizeForComparison(str: string): string {
-  if (!str) return '';
-  return str
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^\w\s]/g, '')
-    .trim();
-}
 
 async function performTmdbSearch(type: string, query: string, language: string, config: any, searchPersons: boolean = true, page: number = 1, peopleOnly: boolean = false): Promise<any[]> {
   const startTime = Date.now();
@@ -1366,14 +1357,7 @@ async function matchAndEnrichFromTMDB(suggestion: { title: string; year: string 
       return null;
     }
 
-    const normalizeTitle = (t: string) => t
-      .toLowerCase()
-      .normalize('NFD').replace(/[̀-ͯ]/g, '')
-      .replace(/[^\w\s]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-    const normalizedSearchTitle = normalizeTitle(title);
+    const normalizedSearchTitle = normalizeSearchTitle(title);
 
     let match: any = null;
     for (const result of searchResults.results) {
@@ -1383,8 +1367,7 @@ async function matchAndEnrichFromTMDB(suggestion: { title: string; year: string 
         ? result.release_date?.substring(0, 4)
         : result.first_air_date?.substring(0, 4);
 
-      const titleMatch = normalizeTitle(resultTitle) === normalizedSearchTitle ||
-        (resultOriginalTitle && normalizeTitle(resultOriginalTitle) === normalizedSearchTitle);
+      const titleMatch = matchesSearchTitle(normalizedSearchTitle, resultTitle, resultOriginalTitle);
       const yearMatch = resultYear && Math.abs(parseInt(resultYear) - parseInt(String(year))) <= 1;
 
       if (titleMatch && yearMatch) {
