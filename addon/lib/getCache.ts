@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
-import { metaTextCacheSignature, searchMetadataCacheSuffix } from '../utils/originalLanguageMetadata';
+import { metaTextCacheSignature, originalLanguageRestrictionSuffix, searchMetadataCacheSuffix } from '../utils/originalLanguageMetadata';
 import { getSetting } from './settingsService';
 import { LRUCache } from 'lru-cache';
 import { readsBySeason, seasonNumberingProfile, withEpisodeOrder } from '../utils/episodeOrder';
@@ -1029,7 +1029,7 @@ function getMetaSmartLockContextHash(config: any, metaId: string, type: string |
       ...(seasonNumbering ? { seasonNumbering } : {}),
     },
     includeVideos: !!includeVideos,
-  });
+  }) + originalLanguageRestrictionSuffix(config);
 }
 
 function metaIdentityProfile(ctx: any, config: any): any {
@@ -1060,7 +1060,7 @@ function buildMetaAliasCacheKey({ config, metaId, type, useShowPoster = false }:
       forceAnimeForDetectedImdb: config.providers?.forceAnimeForDetectedImdb || false,
     },
   };
-  return `meta-alias:${metaTextCacheSignature(hashProfile(profile), config.preferOriginalLanguageSearch)}:${metaId}`;
+  return `meta-alias:${metaTextCacheSignature(hashProfile(profile), config)}:${metaId}`;
 }
 
 function buildMetaComponentCacheKeys({ config, metaId, type, useShowPoster = false }: { config: any; metaId: string; type: string | null; useShowPoster?: boolean }): Record<string, string> {
@@ -1077,7 +1077,7 @@ function buildMetaComponentCacheKeys({ config, metaId, type, useShowPoster = fal
     providerOptions: ctx.providerOptions,
   };
 
-  const commonHash = metaTextCacheSignature(hashProfile(commonProvider), config.preferOriginalLanguageSearch);
+  const commonHash = metaTextCacheSignature(hashProfile(commonProvider), config);
   const posterHash = hashProfile({
     ...artCommon,
     artProvider: ctx.artProvider.poster,
@@ -1090,7 +1090,7 @@ function buildMetaComponentCacheKeys({ config, metaId, type, useShowPoster = fal
   const logoHash = metaTextCacheSignature(hashProfile({
     ...artCommon,
     artProvider: ctx.artProvider.logo,
-  }), config.preferOriginalLanguageSearch);
+  }), config);
   const videosHash = hashProfile({
     ...commonProvider,
     videoOptions: ctx.videoOptions,
@@ -1609,7 +1609,7 @@ async function cacheWrapCatalog(userUUID: string, catalogKey: string, method: ()
 
   const catalogConfigString = JSON.stringify(catalogConfig);
   // Some catalog pages contain full metas built through cacheWrapMetaSmart.
-  const configHash = metaTextCacheSignature(hashConfig(catalogConfigString), config.preferOriginalLanguageSearch);
+  const configHash = metaTextCacheSignature(hashConfig(catalogConfigString), config);
   const catalogConfigShown = JSON.stringify(catalogConfig, (field, value) => (field === 'apiKeys' && value && typeof value === 'object' ? Object.keys(value) : value));
 
   let cacheTTL = CATALOG_TTL();
@@ -1837,7 +1837,7 @@ async function cacheWrapSearch(userUUID: string, searchKey: string, method: () =
   const configHash = hashConfig(searchConfigString);
   // Old AI entries may contain missed or incorrect matches from ASCII-only title comparison.
   const matcherVersion = searchEngine === 'gemini.search' ? ':unicode-title-v1' : '';
-  const searchSignature = `${configHash}${searchMetadataCacheSuffix(config.preferOriginalLanguageSearch)}${matcherVersion}`;
+  const searchSignature = `${configHash}${searchMetadataCacheSuffix(config)}${matcherVersion}`;
   const key = `search:${searchSignature}:${searchKey}`;
   const searchSig = shortSignature(searchSignature);
   cacheLogger.debug(`[Search] Key detail [sig:${searchSig}]`);

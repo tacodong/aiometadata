@@ -112,6 +112,7 @@ export interface UserConfig {
   hideUnreleasedDigital?: boolean;
   hideUnreleasedDigitalSearch?: boolean;
   preferOriginalLanguageSearch?: boolean;
+  originalLanguageOnly?: string[];
   hideUnreleasedShows?: boolean;
   hideUnreleasedShowsSearch?: boolean;
   hideWatchedTrakt?: boolean;

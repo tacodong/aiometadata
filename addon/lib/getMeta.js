@@ -1522,7 +1522,7 @@ async function buildTmdbMovieResponse(stremioId, movieData, language, config, us
     credits = { cast: [], crew: [] };
   }
   const { name: finalTitle, description: overview } = tmdbLocalizedText(movieData, 'movie', language);
-  const matchLogo = replacesOriginalMetaName('movie', finalTitle, movieData, language, config.preferOriginalLanguageSearch);
+  const matchLogo = replacesOriginalMetaName('movie', finalTitle, movieData, language, config);
   const originCountries = Utils.tmdbOriginCountries(movieData);
   const images = await Utils.mergeTmdbOriginalLanguageImages('movie', tmdbId, rawImages, originalLanguage, langCode, config, matchLogo);
   const selectedPoster = Utils.selectTmdbImageByLang(images?.posters, config, 'iso_639_1', originalLanguage, originCountries);
@@ -1620,7 +1620,7 @@ async function buildTmdbMovieResponse(stremioId, movieData, language, config, us
     ...tmdbDetails(movieData),
     ...stampIds(allIds),
   };
-  return localizeOriginalMeta(meta, { ...movieData, images: { logos: images?.originalTitleLogos ?? images?.logos } }, language, config.preferOriginalLanguageSearch,
+  return localizeOriginalMeta(meta, { ...movieData, images: { logos: images?.originalTitleLogos ?? images?.logos } }, language, config,
     text => Utils.addMetaProviderAttribution(text, 'TMDB', config));
 }
 
@@ -1648,7 +1648,7 @@ async function buildTmdbSeriesResponse(stremioId, seriesData, language, config, 
   const langCode = language.split('-')[0];
 
   const { name: finalName, description: overview } = tmdbLocalizedText(seriesData, 'series', language);
-  const matchLogo = replacesOriginalMetaName('series', finalName, seriesData, language, config.preferOriginalLanguageSearch);
+  const matchLogo = replacesOriginalMetaName('series', finalName, seriesData, language, config);
   const originCountries = Utils.tmdbOriginCountries(seriesData);
   const images = await Utils.mergeTmdbOriginalLanguageImages('tv', tmdbId, rawImages, originalLanguage, langCode, config, matchLogo);
   const selectedPoster = Utils.selectTmdbImageByLang(images?.posters, config, 'iso_639_1', originalLanguage, originCountries);
@@ -2055,13 +2055,13 @@ async function buildTmdbSeriesResponse(stremioId, seriesData, language, config, 
   if (runtime) {
     meta.runtime = Utils.parseRunTime(runtime);
   }
-  return localizeOriginalMeta(meta, { ...seriesData, images: { logos: images?.originalTitleLogos ?? images?.logos } }, language, config.preferOriginalLanguageSearch,
+  return localizeOriginalMeta(meta, { ...seriesData, images: { logos: images?.originalTitleLogos ?? images?.logos } }, language, config,
     text => Utils.addMetaProviderAttribution(text, 'TMDB', config));
 }
 
 // Add translations to the existing TMDB enrichment only when TVDB has neither field.
 function tvdbOriginalText(record, language, config) {
-  const codes = originalTvdbLanguageCodes(config.preferOriginalLanguageSearch, record.originalLanguage, language);
+  const codes = originalTvdbLanguageCodes(config, record.originalLanguage, language);
   const name = pickTranslation(record.translations?.nameTranslations, codes, 'name');
   const overview = pickTranslation(record.translations?.overviewTranslations, codes, 'overview');
   return { codes, name, overview, needsTmdb: codes.length > 0 && !name && !overview };
@@ -2071,7 +2071,7 @@ function tvdbOriginalMeta(meta, record, original, language, config, logoType, tm
   const formatOverview = text => Utils.addMetaProviderAttribution(text, 'TVDB', config);
   const localized = tmdbFallback
     ? localizeOriginalMeta({ type: meta.type, name: meta.name, description: meta.description },
-      tmdbFallback, language, config.preferOriginalLanguageSearch, formatOverview)
+      tmdbFallback, language, config, formatOverview)
     : { name: original.name ?? meta.name, description: original.overview ? formatOverview(original.overview) : meta.description };
   if (localized.name === meta.name && localized.description === meta.description) return meta;
 

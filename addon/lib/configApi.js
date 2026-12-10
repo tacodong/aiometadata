@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { request, Agent, ProxyAgent } = require("undici");
 const database = require('./database');
 const buildInfo = require('./buildInfo');
+const { normalizeOriginalLanguageOnly } = require('../utils/originalLanguageOnly.mjs');
 const { buildInstallUrl } = require('./installUrl');
 const { hasPermission } = require('./authSession');
 const { respondIfSigninRequired } = require('./signinGate');
@@ -384,6 +385,9 @@ class ConfigApi {
         });
       }
 
+      if (config.originalLanguageOnly !== undefined) {
+        config.originalLanguageOnly = normalizeOriginalLanguageOnly(config.originalLanguageOnly);
+      }
       await this.sanitizeTraktToken(config);
       await this.sanitizeSimklToken(config);
       await this.sanitizeCardAccounts(config);
@@ -809,6 +813,9 @@ class ConfigApi {
         });
       }
 
+      if (config.originalLanguageOnly !== undefined) {
+        config.originalLanguageOnly = normalizeOriginalLanguageOnly(config.originalLanguageOnly);
+      }
       await this.sanitizeTraktToken(config);
       await this.sanitizeSimklToken(config);
       await this.sanitizeCardAccounts(config);
