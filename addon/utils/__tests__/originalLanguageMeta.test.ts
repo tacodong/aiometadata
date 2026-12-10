@@ -66,7 +66,7 @@ test('series uses the regional translation and keeps episode text and overview a
 test('meta text cache signature preserves the legacy hash when off and isolates opt-in', () => {
   assert.equal(metaTextCacheSignature('1234567890', false), '1234567890');
   assert.equal(metaTextCacheSignature('1234567890', undefined), '1234567890');
-  assert.equal(metaTextCacheSignature('1234567890', true), '1234567890-original-language-logo-v1');
+  assert.equal(metaTextCacheSignature('1234567890', true), '1234567890-original-language-logo-v2');
 });
 
 

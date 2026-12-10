@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
+import languages from '@cospired/i18n-iso-languages';
+
 // Apply after building the usual profile-language search card or title details.
 
 type Translation = {
@@ -43,6 +45,20 @@ function chineseRegions(original: string, locale: string): string[] {
     if (region === 'cn' || region === 'sg') return ['CN', 'SG', 'TW', 'HK'];
   }
   return original === 'cn' ? ['HK', 'TW', 'CN'] : ['CN', 'SG', 'TW', 'HK'];
+}
+
+/** TVDB text and artwork use ISO 639-2 codes, with provider-specific script aliases. */
+export function originalTvdbLanguageCodes(enabled: unknown, originalLanguage: string | undefined, locale: string): string[] {
+  if (enabled !== true || !originalLanguage) return [];
+  const code = originalLanguage.toLowerCase();
+  if (['zho', 'zhtw', 'chi', 'zh'].includes(code)) {
+    const scripts = chineseRegions('zh', locale).map(region => region === 'TW' || region === 'HK' ? 'zhtw' : 'zho');
+    return [...new Set(scripts), 'chi', 'zh'];
+  }
+  const base = languages.toAlpha2(code);
+  if (!wantsOriginalSearchText(enabled, base, locale)) return [];
+  if (base === 'pt') return code === 'pt' ? ['pt', 'por'] : ['por', 'pt'];
+  return [code];
 }
 
 function pickTranslation(source: TmdbSource, original: string, locale: string): Translation | undefined {
@@ -136,5 +152,5 @@ export function searchMetadataCacheSuffix(enabled: unknown): string {
 
 /** Separate localized title details without adding a segment to the component-key layout. */
 export function metaTextCacheSignature(hash: string, enabled: unknown): string {
-  return enabled === true ? `${hash}-original-language-logo-v1` : hash;
+  return enabled === true ? `${hash}-original-language-logo-v2` : hash;
 }

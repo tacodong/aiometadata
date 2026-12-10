@@ -28,7 +28,7 @@ const { cp } = require("fs");
 const idMappings = require('./id-mappings.js');
 const { withEpisodeOrder } = require('../utils/episodeOrder');
 const { buildCertificationMap } = require('../utils/contentRating');
-const { localizeOriginalMeta, replacesOriginalMetaName } = require('../utils/originalLanguageMetadata');
+const { localizeOriginalMeta, replacesOriginalMetaName, originalTvdbLanguageCodes } = require('../utils/originalLanguageMetadata');
 const { tmdbDetails, tvdbSeriesDetails, tvdbMovieDetails, tvmazeDetails, jikanDetails } = require('./metaDetails');
 const { resolveSeriesRuntime } = require('./tmdbSeriesRuntime');
 
@@ -2059,6 +2059,30 @@ async function buildTmdbSeriesResponse(stremioId, seriesData, language, config, 
     text => Utils.addMetaProviderAttribution(text, 'TMDB', config));
 }
 
+// Add translations to the existing TMDB enrichment only when TVDB has neither field.
+function tvdbOriginalText(record, language, config) {
+  const codes = originalTvdbLanguageCodes(config.preferOriginalLanguageSearch, record.originalLanguage, language);
+  const name = pickTranslation(record.translations?.nameTranslations, codes, 'name');
+  const overview = pickTranslation(record.translations?.overviewTranslations, codes, 'overview');
+  return { codes, name, overview, needsTmdb: codes.length > 0 && !name && !overview };
+}
+
+function tvdbOriginalMeta(meta, record, original, language, config, logoType, tmdbFallback) {
+  const formatOverview = text => Utils.addMetaProviderAttribution(text, 'TVDB', config);
+  const localized = tmdbFallback
+    ? localizeOriginalMeta({ type: meta.type, name: meta.name, description: meta.description },
+      tmdbFallback, language, config.preferOriginalLanguageSearch, formatOverview)
+    : { name: original.name ?? meta.name, description: original.overview ? formatOverview(original.overview) : meta.description };
+  if (localized.name === meta.name && localized.description === meta.description) return meta;
+
+  const matchLogo = localized.name !== meta.name && pickArtwork(record.artworks, logoType, original.codes, 'image');
+  return {
+    ...meta,
+    ...localized,
+    ...(matchLogo ? { logo: processLogo(matchLogo), _originalLanguageLogo: true } : {}),
+  };
+}
+
 async function buildTvdbMovieResponse(stremioId, movieData, language, config, userUUID, enrichmentData = {}, isAnime = false) {
   const tvdbId = movieData.id;
   const { allIds } = enrichmentData;
@@ -2169,11 +2193,15 @@ async function buildTvdbMovieResponse(stremioId, movieData, language, config, us
   }
 
 
+  const original = tvdbOriginalText(movieData, language, config);
+  let tmdbFallback;
   let release_dates = null;
   let tmdbKeywords;
   if (tmdbId) {
     try {
-      const tmdbMovie = await moviedb.movieInfo({ id: String(tmdbId), append_to_response: 'release_dates,keywords' }, config);
+      const append_to_response = original.needsTmdb ? 'release_dates,keywords,translations' : 'release_dates,keywords';
+      const tmdbMovie = await moviedb.movieInfo({ id: String(tmdbId), append_to_response }, config);
+      if (original.needsTmdb) tmdbFallback = tmdbMovie;
       tmdbKeywords = moviedb.keywordNamesOf(tmdbMovie);
       if (tmdbMovie?.release_dates) release_dates = tmdbMovie.release_dates;
     } catch (e) {}
@@ -2186,7 +2214,7 @@ async function buildTvdbMovieResponse(stremioId, movieData, language, config, us
   links.push(...directorLinks, ...writerLinks);
  
   //console.log(tvdbShow.artworks?.find(a => a.type === 2)?.image);
-  return {
+  const meta = {
     id: isAnime && !(prefersImdb && imdbId) ? stremioId : imdbId || stremioId,
     ...(prefersImdb && !imdbId ? { _awaitingImdb: true } : {}),
     type: 'movie',
@@ -2224,6 +2252,7 @@ async function buildTvdbMovieResponse(stremioId, movieData, language, config, us
     ...tvdbMovieDetails(movieData),
     ...stampIds(allIds),
   };
+  return tvdbOriginalMeta(meta, movieData, original, language, config, 25, tmdbFallback);
 }
 
 async function tvdbAbsoluteToImdbHelper(tvdbShow, config){
@@ -2624,11 +2653,15 @@ async function buildTvdbSeriesResponse(stremioId, tvdbShow, tvdbEpisodes, langua
     tvdbShow.status?.name === 'Continuing'
   ) || year || "";
 
+  const original = tvdbOriginalText(tvdbShow, language, config);
+  let tmdbFallback;
   let tmdbContentRatings = null;
   let tmdbKeywords;
   if (tmdbId) {
     try {
-      const tmdbSeries = await moviedb.tvInfo({ id: String(tmdbId), append_to_response: 'content_ratings,keywords' }, config);
+      const append_to_response = original.needsTmdb ? 'content_ratings,keywords,translations' : 'content_ratings,keywords';
+      const tmdbSeries = await moviedb.tvInfo({ id: String(tmdbId), append_to_response }, config);
+      if (original.needsTmdb) tmdbFallback = tmdbSeries;
       tmdbKeywords = moviedb.keywordNamesOf(tmdbSeries);
       tmdbContentRatings = tmdbSeries?.content_ratings || null;
     } catch (e) {}
@@ -2681,7 +2714,7 @@ async function buildTvdbSeriesResponse(stremioId, tvdbShow, tvdbEpisodes, langua
     ...stampIds(allIds),
   };
   //console.log(Utils.parseCast(tmdbLikeCredits, castCount));
-  return meta;
+  return tvdbOriginalMeta(meta, tvdbShow, original, language, config, 23, tmdbFallback);
 }
 
 // Helper function to convert year to season number
