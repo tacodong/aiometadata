@@ -3,6 +3,13 @@
 import { buildProxyArtUrl } from './posterCache/proxyArt';
 import { extractIdsFromMeta } from '../utils/metaIds';
 
+// A custom logo can be in another language. Preserve proxying, not the custom source.
+export function wrapOriginalLanguageLogo(logo: string | undefined, proxy: unknown, host: string, type: string, ids: ReturnType<typeof extractIdsFromMeta>): string | undefined {
+  if (!logo || !proxy) return logo;
+  const id = ids.imdbId || (ids.tmdbId ? `tmdb:${ids.tmdbId}` : (ids.tvdbId ? `tvdb:${ids.tvdbId}` : null));
+  return id ? buildProxyArtUrl({ base: `${host}/poster-cache/proxy`, imageClass: 'logo', type, id, url: logo, fallback: logo }) : logo;
+}
+
 export function applyMetaArt(meta: any, config: any, type: string, userAgent: string): void {
   const host = process.env.HOST_NAME.startsWith('http') ? process.env.HOST_NAME : `https://${process.env.HOST_NAME}`;
   const { resolveCustomArtUrl, resolvePosterPattern, resolveThumbnailPattern, getPosterRatingApiKey, resolveLandscapePattern, posterShapeOf } = require('../utils/parseProps');
@@ -66,7 +73,9 @@ export function applyMetaArt(meta: any, config: any, type: string, userAgent: st
       }
     }
   }
-  if (config.customLogoUrlPattern) {
+  if (meta._originalLanguageLogo) {
+    if (meta.logo) meta.logo = wrapOriginalLanguageLogo(meta.logo, config.usePosterProxy && config.customLogoUrlPattern, host, metaType, ids);
+  } else if (config.customLogoUrlPattern) {
     const resolved = resolveCustomArtUrl(config.customLogoUrlPattern, ids, metaType, config, { userAgent });
     if (resolved) {
       if (config.usePosterProxy) {

@@ -323,7 +323,7 @@ async function configLoadRateLimitMiddleware(req, res, next) {
 
 const posterCacheConfig = require('./lib/posterCache/config.js');
 const { buildProxyArtUrl, followableFallback, proxyArtUrlVouched } = require('./lib/posterCache/proxyArt.js');
-const { applyMetaArt } = require('./lib/metaArt');
+const { applyMetaArt, wrapOriginalLanguageLogo } = require('./lib/metaArt');
 const { serveStoreResult, servePassThrough, openArtStream } = require('./lib/posterCache/artProxyServe.js');
 
 function POSTER_PROXY_PREFIX_URL() { return posterCacheConfig.getPosterProxyPrefix(); }
@@ -5605,7 +5605,9 @@ const catalogRoute = async function (req, res) {
             }
           }
         }
-        if (art.logoPattern) {
+        if (meta._originalLanguageLogo) {
+          if (meta.logo) meta.logo = wrapOriginalLanguageLogo(meta.logo, config.usePosterProxy && art.logoPattern, host, type, ids);
+        } else if (art.logoPattern) {
           const resolved = resolveCustomArtUrl(art.logoPattern, ids, type, config);
           if (resolved) {
             if (config.usePosterProxy) {

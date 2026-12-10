@@ -378,6 +378,7 @@ export interface AppConfig {
   sfw: boolean;
   hideUnreleasedDigital: boolean;
   hideUnreleasedDigitalSearch: boolean;
+  preferOriginalLanguageSearch: boolean;
   hideUnreleasedShows: boolean;
   hideUnreleasedShowsSearch: boolean;
   hideWatchedTrakt?: boolean;

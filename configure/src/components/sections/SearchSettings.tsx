@@ -538,6 +538,25 @@ export function SearchSettings() {
       {config.search.enabled && (
         <div className="space-y-8">
           <Card>
+            <CardContent className="p-4 pt-6 flex items-center justify-between gap-4">
+              <div className="min-w-0 flex-1">
+                <Label htmlFor="prefer-original-language-search" className="text-base font-medium">
+                  Prefer original-language titles and synopses
+                </Label>
+                <p id="prefer-original-language-search-description" className="text-sm text-muted-foreground">
+                  Use original-language text when available in TMDB and AI Search results and on TMDB-backed title details pages.
+                </p>
+              </div>
+              <Switch
+                id="prefer-original-language-search"
+                aria-describedby="prefer-original-language-search-description"
+                className="shrink-0"
+                checked={config.preferOriginalLanguageSearch === true}
+                onCheckedChange={checked => setConfig(prev => ({ ...prev, preferOriginalLanguageSearch: checked }))}
+              />
+            </CardContent>
+          </Card>
+          <Card>
             <CardHeader>
               <CardTitle>Search Engines</CardTitle>
               <CardDescription>

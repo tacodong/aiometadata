@@ -28,6 +28,7 @@ const { cp } = require("fs");
 const idMappings = require('./id-mappings.js');
 const { withEpisodeOrder } = require('../utils/episodeOrder');
 const { buildCertificationMap } = require('../utils/contentRating');
+const { localizeOriginalMeta, replacesOriginalMetaName } = require('../utils/originalLanguageMetadata');
 const { tmdbDetails, tvdbSeriesDetails, tvdbMovieDetails, tvmazeDetails, jikanDetails } = require('./metaDetails');
 const { resolveSeriesRuntime } = require('./tmdbSeriesRuntime');
 
@@ -1523,8 +1524,10 @@ async function buildTmdbMovieResponse(stremioId, movieData, language, config, us
   if (!credits) {
     credits = { cast: [], crew: [] };
   }
+  const { name: finalTitle, description: overview } = tmdbLocalizedText(movieData, 'movie', language);
+  const matchLogo = replacesOriginalMetaName('movie', finalTitle, movieData, language, config.preferOriginalLanguageSearch);
   const originCountries = Utils.tmdbOriginCountries(movieData);
-  const images = await Utils.mergeTmdbOriginalLanguageImages('movie', tmdbId, rawImages, originalLanguage, langCode, config);
+  const images = await Utils.mergeTmdbOriginalLanguageImages('movie', tmdbId, rawImages, originalLanguage, langCode, config, matchLogo);
   const selectedPoster = Utils.selectTmdbImageByLang(images?.posters, config, 'iso_639_1', originalLanguage, originCountries);
   const tmdbPosterUrl = selectedPoster?.file_path ? tmdbImageUrl(tmdbPosterSize(), selectedPoster?.file_path) : poster_path ? tmdbImageUrl(tmdbPosterSize(), poster_path) : `${host}/missing_poster.png`;
   const selectedBg = images?.backdrops?.find(b => b.iso_639_1 === 'xx')
@@ -1576,16 +1579,6 @@ async function buildTmdbMovieResponse(stremioId, movieData, language, config, us
     tmdbId: w.id
   })).filter(w => w.name);
 
-  let overview = movieData.overview;
-  overview = Utils.processOverviewTranslations(movieData.translations, language, overview);
-  const finalTitle = Utils.processTitleTranslations(
-    movieData.translations,
-    language,
-    title,
-    'movie',
-    movieData.original_language,
-    movieData.original_title
-  );
   const certifications = buildCertificationMap({ tmdbMovie: movieData.release_dates });
   const certification = certifications?.US ?? null;
   let links = Utils.buildLinks(imdbRating, imdbId, title, 'movie', movieData.genres, credits, language, castCount, userUUID);
@@ -1597,7 +1590,7 @@ async function buildTmdbMovieResponse(stremioId, movieData, language, config, us
   // Prefer user's language, fallback to English, then all available
   const finalTrailers = userLangTrailers.length > 0 ? userLangTrailers : (englishTrailers.length > 0 ? englishTrailers : allTrailers);
 
-  return {
+  const meta = {
     id: imdbId || stremioId,
     type: 'movie',
     _metaProvider: 'tmdb',
@@ -1630,6 +1623,8 @@ async function buildTmdbMovieResponse(stremioId, movieData, language, config, us
     ...tmdbDetails(movieData),
     ...stampIds(allIds),
   };
+  return localizeOriginalMeta(meta, { ...movieData, images: { logos: images?.originalTitleLogos ?? images?.logos } }, language, config.preferOriginalLanguageSearch,
+    text => Utils.addMetaProviderAttribution(text, 'TMDB', config));
 }
 
 
@@ -1655,8 +1650,10 @@ async function buildTmdbSeriesResponse(stremioId, seriesData, language, config, 
   }
   const langCode = language.split('-')[0];
 
+  const { name: finalName, description: overview } = tmdbLocalizedText(seriesData, 'series', language);
+  const matchLogo = replacesOriginalMetaName('series', finalName, seriesData, language, config.preferOriginalLanguageSearch);
   const originCountries = Utils.tmdbOriginCountries(seriesData);
-  const images = await Utils.mergeTmdbOriginalLanguageImages('tv', tmdbId, rawImages, originalLanguage, langCode, config);
+  const images = await Utils.mergeTmdbOriginalLanguageImages('tv', tmdbId, rawImages, originalLanguage, langCode, config, matchLogo);
   const selectedPoster = Utils.selectTmdbImageByLang(images?.posters, config, 'iso_639_1', originalLanguage, originCountries);
   const tmdbPosterUrl = selectedPoster?.file_path ? tmdbImageUrl(tmdbPosterSize(), selectedPoster?.file_path) : poster_path ? tmdbImageUrl(tmdbPosterSize(), poster_path) : `${host}/missing_poster.png`;
   const selectedBg = images?.backdrops?.find(b => b.iso_639_1 === 'xx')
@@ -2004,17 +2001,6 @@ async function buildTmdbSeriesResponse(stremioId, seriesData, language, config, 
     videos = (await Promise.all(videosPromises)).filter(Boolean);
   }
   const runtime = await resolveSeriesRuntime(seriesData, loadedSeasonDetails);
-  let overview = seriesData.overview;
-  overview = Utils.processOverviewTranslations(seriesData.translations, language, overview);
-  let finalName = seriesData.name;
-  finalName = Utils.processTitleTranslations(
-    seriesData.translations,
-    language,
-    finalName,
-    'series',
-    seriesData.original_language,
-    seriesData.original_name
-  );
 
   const releaseInfo = Utils.buildReleaseInfo(
     seriesData.first_air_date,
@@ -2072,7 +2058,8 @@ async function buildTmdbSeriesResponse(stremioId, seriesData, language, config, 
   if (runtime) {
     meta.runtime = Utils.parseRunTime(runtime);
   }
-  return meta;
+  return localizeOriginalMeta(meta, { ...seriesData, images: { logos: images?.originalTitleLogos ?? images?.logos } }, language, config.preferOriginalLanguageSearch,
+    text => Utils.addMetaProviderAttribution(text, 'TMDB', config));
 }
 
 async function buildTvdbMovieResponse(stremioId, movieData, language, config, userUUID, enrichmentData = {}, isAnime = false) {

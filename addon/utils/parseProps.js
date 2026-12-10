@@ -18,6 +18,7 @@ const { getImdbRating } = require('../lib/getImdbRating');
 const consola = require('consola');
 const { cacheWrapMetaSmart, cacheWrapGlobal } = require('../lib/getCache');
 const { getReleaseAvailability } = require('./releaseAvailability');
+const { originalLogoLanguages } = require('./originalLanguageMetadata');
 const { classifyTmdbLocalization } = require('./tmdbLocalization');
 const { malRatingToCertification, isUnratedCertification } = require('./ageRating');
 const { getTmdbMovieCertificationForCountry, getTmdbTvCertificationForCountry, getTvdbCertification } = require('./contentRating');
@@ -2686,25 +2687,33 @@ const TMDB_IMAGE_KINDS = ['posters', 'backdrops', 'logos'];
 /**
  * Adds the title's original-language images to the ones a meta call returned, which
  * a meta call can't ask for up front since it learns the language from its own
- * response. Skipped under englishArtOnly.
+ * response. Skipped under englishArtOnly unless the title was localized, in
+ * which case the extra images are used only for the matching logo.
  */
-async function mergeTmdbOriginalLanguageImages(mediaType, tmdbId, images, originalLanguage, langCode, config) {
+async function mergeTmdbOriginalLanguageImages(mediaType, tmdbId, images, originalLanguage, langCode, config, matchLogo = false) {
   if (!tmdbId || !originalLanguage) return images;
-  if (config?.artProviders?.englishArtOnly) return images;
-  if (originalLanguage === 'en' || originalLanguage === langCode) return images;
+  const mergeArt = !config?.artProviders?.englishArtOnly && originalLanguage !== 'en' && originalLanguage !== langCode;
+  // Details already include the profile language and English. Reuse the usual
+  // original-art lookup, adding only missing languages for a replaced title.
+  const logoLanguages = matchLogo ? originalLogoLanguages(originalLanguage).filter(lang => lang !== langCode && lang !== 'en') : [];
+  const languages = new Set(mergeArt ? [originalLanguage, ...logoLanguages] : logoLanguages);
+  if (!languages.size) return images;
 
   try {
-    const params = { id: tmdbId, include_image_language: originalLanguage };
+    const params = { id: tmdbId, include_image_language: [...languages].join(',') };
     const extra = mediaType === 'movie'
       ? await tmdb.movieImages(params, config)
       : await tmdb.tvImages(params, config);
     if (!extra) return images;
 
     const merged = { ...(images || {}) };
+    if (matchLogo) merged.originalTitleLogos = [...(images?.logos || []), ...(extra.logos || [])];
+    if (!mergeArt) return merged;
     for (const kind of TMDB_IMAGE_KINDS) {
       const held = Array.isArray(merged[kind]) ? merged[kind] : [];
       const seen = new Set(held.map(image => image?.file_path));
-      const added = (extra[kind] || []).filter(image => image?.file_path && !seen.has(image.file_path));
+      const added = (extra[kind] || []).filter(image => image?.file_path && !seen.has(image.file_path)
+        && (languages.size === 1 || image.iso_639_1 === originalLanguage));
       if (added.length) merged[kind] = [...held, ...added];
     }
     return merged;

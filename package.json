@@ -19,6 +19,7 @@
     "start:backend": "node dist/server/server.js",
     "prestart:backend:ts": "npm run generate:build-info",
     "start:backend:ts": "ts-node addon/server.ts",
+    "test": "node --test \"addon/utils/__tests__/*.test.ts\"",
     "lint": "eslint .",
     "lint:backend": "eslint addon scripts",
     "lint:frontend": "eslint configure/src",
