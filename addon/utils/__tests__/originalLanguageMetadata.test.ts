@@ -60,3 +60,13 @@ test('off, absent, and nonboolean settings preserve the card and the legacy cach
   assert.equal(wantsOriginalSearchText(true, 'en', 'en-US'), false);
   assert.notEqual(searchMetadataCacheSuffix(true), searchMetadataCacheSuffix(false));
 });
+
+
+test('only search cards with a logo field receive a matching original-language logo', () => {
+  const source = { ...film, images: { logos: [
+    { iso_639_1: 'zh', file_path: '/hTqI4wIQbUWbwHIouq3Bz43he4s.png', vote_average: 3.334 },
+  ] } };
+  assert.equal(Object.hasOwn(localizeOriginalSearchCard(farewell, source, 'en-US', true), 'logo'), false);
+  const localized = localizeOriginalSearchCard({ ...farewell, logo: 'english.png' }, source, 'en-US', true);
+  assert.equal(localized.logo, 'https://image.tmdb.org/t/p/original/hTqI4wIQbUWbwHIouq3Bz43he4s.png');
+});

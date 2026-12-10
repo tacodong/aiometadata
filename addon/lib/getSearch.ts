@@ -29,7 +29,7 @@ import { fetchImdbSuggestions, type ImdbSuggestion } from '../utils/imdbSuggesti
 import { fetchLumiereSearch, fetchLumierePeopleSearch, type LumiereResult } from '../utils/lumiereSearch.js';
 import { lumiereApiBase } from '../utils/lumiereLists.js';
 import { mapWithConcurrency, mapWithLimit } from '../utils/concurrency.js';
-import { localizeOriginalSearchCard, wantsOriginalSearchText } from '../utils/originalLanguageMetadata';
+import { localizeOriginalSearchCard, originalLogoLanguages, wantsOriginalSearchText } from '../utils/originalLanguageMetadata';
 import { matchesSearchTitle, normalizeSearchTitle } from '../utils/searchTitleMatching';
 import { throwIfSearchSuperseded, isSearchSuperseded } from './searchSupersede';
 const idMappings: any = require('./id-mappings');
@@ -599,6 +599,9 @@ async function performTmdbSearch(type: string, query: string, language: string, 
         const originalLanguage = media.original_language || null;
         const langSet = new Set([langCode, 'en', 'null']);
         if (originalLanguage) langSet.add(originalLanguage);
+        if (originalLanguage && wantsOriginalSearchText(config.preferOriginalLanguageSearch, originalLanguage, language)) {
+          for (const lang of originalLogoLanguages(originalLanguage)) langSet.add(lang);
+        }
         const imageLanguages = Array.from(langSet).join(',');
         const details = mediaType === 'movie'
             ? await moviedb.movieInfo({ id: media.id, language, append_to_response: "external_ids,release_dates,images,translations,keywords", include_image_language: imageLanguages }, config)
@@ -939,6 +942,7 @@ function withOriginalSearchText(card: any, media: any, details: any, language: s
     original_name: media.original_name || details?.original_name,
     origin_country: media.origin_country?.length ? media.origin_country : Utils.tmdbOriginCountries(details),
     translations: details?.translations,
+    images: details?.images,
   }, language, true, overview => Utils.addMetaProviderAttribution(overview, 'TMDB', config));
 }
 
@@ -1389,6 +1393,9 @@ async function matchAndEnrichFromTMDB(suggestion: { title: string; year: string 
     const langCode = language.split('-')[0];
     const langSet = new Set([langCode, 'en', 'null']);
     if (originalLanguage) langSet.add(originalLanguage);
+    if (originalLanguage && wantsOriginalSearchText(config.preferOriginalLanguageSearch, originalLanguage, language)) {
+      for (const lang of originalLogoLanguages(originalLanguage)) langSet.add(lang);
+    }
     const imageLanguages = Array.from(langSet).join(',');
 
     const details = type === 'movie'

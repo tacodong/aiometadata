@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-AIOMetadata-FSL-linking
 // Copyright (C) 2021-2026 cedya77 and AIOMetadata contributors, see NOTICE
+import { hasHigherTmdbImageRating } from '../utils/originalLanguageMetadata';
 import { createHash } from 'crypto';
 import { fetch, Agent, ProxyAgent } from 'undici';
 import { socksDispatcher } from 'fetch-socks';
@@ -72,15 +73,15 @@ function selectTmdbImageByLang(images: TmdbImage[] | undefined, config: UserConf
   for (const img of images) {
      const lang = img.iso_639_1;
      if (lang === targetLang) {
-         if (!best || (img.vote_average > best.vote_average)) best = img;
+         if (hasHigherTmdbImageRating(img, best)) best = img;
      } else if (lang === 'en') {
-         if (!fallbackEn || (img.vote_average > fallbackEn.vote_average)) fallbackEn = img;
+         if (hasHigherTmdbImageRating(img, fallbackEn)) fallbackEn = img;
      } else if (originalLanguage && lang === originalLanguage) {
-         if (!fallbackOriginal || (img.vote_average > fallbackOriginal.vote_average)) fallbackOriginal = img;
+         if (hasHigherTmdbImageRating(img, fallbackOriginal)) fallbackOriginal = img;
      } else if (lang === null || lang === 'xx') {
-         if (!fallbackNull || (img.vote_average > fallbackNull.vote_average)) fallbackNull = img;
+         if (hasHigherTmdbImageRating(img, fallbackNull)) fallbackNull = img;
      } else {
-         if (!fallbackAnyLang || (img.vote_average > fallbackAnyLang.vote_average)) fallbackAnyLang = img;
+         if (hasHigherTmdbImageRating(img, fallbackAnyLang)) fallbackAnyLang = img;
      }
   }
 

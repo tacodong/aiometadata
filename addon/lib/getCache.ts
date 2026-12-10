@@ -1086,10 +1086,10 @@ function buildMetaComponentCacheKeys({ config, metaId, type, useShowPoster = fal
     ...artCommon,
     artProvider: ctx.artProvider.background,
   });
-  const logoHash = hashProfile({
+  const logoHash = metaTextCacheSignature(hashProfile({
     ...artCommon,
     artProvider: ctx.artProvider.logo,
-  });
+  }), config.preferOriginalLanguageSearch);
   const videosHash = hashProfile({
     ...commonProvider,
     videoOptions: ctx.videoOptions,
@@ -2055,6 +2055,7 @@ async function writeMetaComponentsWithConfig({ config, metaId, result, ttl = MET
     _hasBackground: !!meta.background,
     _hasLandscapePoster: !!meta.landscapePoster,
     _hasLogo: !!meta.logo,
+    _originalLanguageLogo: meta._originalLanguageLogo,
     _hasVideos: !!(meta.videos && Array.isArray(meta.videos) && meta.videos.length > 0),
     _hasLinks: !!(meta.links && Array.isArray(meta.links) && meta.links.length > 0),
     _metaProvider: meta._metaProvider,
@@ -2293,6 +2294,11 @@ async function reconstructMetaFromComponentsWithConfig({ config, metaId, type = 
   reconstructedMeta.posterShape = bd.posterShape;
 
   const present = (name: string) => availableComponents.some((c: any) => c.componentName === name);
+  // A localized logo is independent of the configured provider. If its component
+  // was lost, rebuild the meta instead of filling it with ordinary provider art.
+  if (bd._originalLanguageLogo && bd._hasLogo && !present('logo')) {
+    return { errorReason: 'missing original-language logo' };
+  }
   const missingArt = ART_COMPONENTS.filter(({ name, flag }) => bd[flag] && !present(name)).map(({ name }) => name);
   if (missingArt.length > 0) {
     availableComponents.push(...(await fillArtComponents(config, metaId, bd, missingArt, layout, hashKey, basicTtl)));
