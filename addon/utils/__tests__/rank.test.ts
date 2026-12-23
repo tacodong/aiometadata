@@ -36,6 +36,9 @@ for (const [provider, deadline] of [['openai', 90000], ['gemini', 90000], ['open
     await rank.recommend({}, 'test-user', { summary: '', likes: [], dislikes: [], directors: [], eras: [], avoid: [] }, 'movie');
     assert.equal(calls.length, 1);
     assert.equal(calls[0].timeout, deadline);
+    assert.equal(calls[0].prompt.includes('["title",1999,"movie",8,"reason"]'), provider === 'openai');
+    assert.equal(calls[0].prompt.includes('Recommend 125 titles'), true);
+    assert.equal(calls[0].prompt.includes('exactly 125 distinct rows'), provider === 'openai');
     assert.equal(calls[0].model, 'chosen-model');
     assert.equal(calls[0].reasoningEffort, 'low');
   });
@@ -52,4 +55,29 @@ test('compatible picks timeout overrides the shared setting only for this provid
   assert.equal(picksTimeoutMs('openrouter'), 111000);
   process.env.OPENAI_COMPAT_PICKS_TIMEOUT = 'invalid';
   assert.equal(picksTimeoutMs('openai'), 111000);
+});
+
+const { parsePicks } = loadAiTestModule('addon/utils/recommendations/rank.ts', {
+  'consola': { withTag: () => ({ warn() {} }) },
+  '../openai-compatible': {}, './history': {}, '../titleMatch': {}, './provider': {}, '../envNumber': envNumber,
+});
+const fields = ['A "Title" [Part 2]', 1999, 'series', 8, 'Raison, avec {accolades} et 漢字.'];
+const pick = { title: fields[0], year: 1999, kind: 'series', fit: 8, reason: fields[4] };
+
+test('compact picks preserve every field and existing object responses', () => {
+  const rows = Array.from({length: 125}, (_, i) => [fields[0] + i, ...fields.slice(1)]);
+  const expected = rows.map(row => ({ ...pick, title: row[0] }));
+  for (const picks of [rows, expected]) {
+    assert.deepEqual(JSON.parse(JSON.stringify(parsePicks(JSON.stringify({picks})))), expected);
+  }
+});
+
+test('reject shifted rows, preserve complete picks around a broken or truncated row', () => {
+  const raw = JSON.stringify(fields);
+  const input = '{"picks":[' + raw + ',["bad",1999,"series",,"oops"],' + JSON.stringify(pick) + ',["partial"';
+  assert.deepEqual(JSON.parse(JSON.stringify(parsePicks(input))), [pick, pick]);
+  for (const row of [['x'], ['x',1999,'book',4,'wrong kind'], ['x',1999,'movie',13,'bad score'],
+                     ['x', 'reason', 'series', 6, 'bad year'], ['x',2000,'movie',8,null]]) {
+    assert.equal(parsePicks(JSON.stringify({picks:[row]})).length, 0);
+  }
 });

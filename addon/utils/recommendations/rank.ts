@@ -203,7 +203,8 @@ function buildPrompt(
   watched: WatchedRow[] = [],
   searchMode: SearchMode = false,
   recent = '',
-  reasonTag = ''
+  reasonTag = '',
+  compact = false
 ): string {
   // Each kind has its own row, so they must not overlap. Anime is television and
   // anime films are films, so without saying otherwise a quarter-anime library
@@ -234,7 +235,9 @@ function buildPrompt(
     exclude.join(', '),
     '',
     'Score each pick\'s "fit" from 1 to 10 for how well it suits them.',
-    'Return JSON: {"picks":[{"title":"…","year":1999,"kind":"movie"|"series","fit":8,"reason":"…"}]}',
+    compact
+      ? `Return compact JSON only: {"picks":[["title",1999,"movie",8,"reason"]]}. Use one array per pick in that exact order: title, year, kind ("movie" or "series"), fit, reason. No field names inside rows. Return exactly ${want} distinct rows. Check the count before finishing.`
+      : 'Return JSON: {"picks":[{"title":"…","year":1999,"kind":"movie"|"series","fit":8,"reason":"…"}]}',
     'Keep each reason under 15 words. Long reasons cost more than they are worth here,',
     'and enough of them will truncate the reply before the list is finished.',
     ...(reasonTag
@@ -267,10 +270,10 @@ function salvagePicks(body: string): any[] {
     }
 
     if (char === '"') inString = true;
-    else if (char === '{') {
+    else if (char === '{' || char === '[') {
       if (depth === 0) start = at;
       depth += 1;
-    } else if (char === '}') {
+    } else if (char === '}' || char === ']') {
       depth -= 1;
       if (depth === 0 && start >= 0) {
         try {
@@ -289,19 +292,26 @@ function parsePicks(raw: string): Suggestion[] {
   const trimmed = raw.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
   const start = trimmed.indexOf('{');
   const end = trimmed.lastIndexOf('}');
-  if (start < 0 || end <= start) return [];
-  const body = trimmed.slice(start, end + 1);
+  if (start < 0) return [];
+  const body = trimmed.slice(start, end > start ? end + 1 : undefined);
 
   let entries: any[] = [];
   try {
     const parsed = JSON.parse(body);
     entries = Array.isArray(parsed?.picks) ? parsed.picks : [];
   } catch (error: any) {
-    entries = salvagePicks(body);
+    entries = salvagePicks(trimmed.slice(start));
     logger.warn(`Reply did not parse (${error.message}), salvaged ${entries.length} entries`);
   }
 
   return entries
+    .map(entry => {
+      if (!Array.isArray(entry)) return entry;
+      const [title, year, kind, fit, reason] = entry;
+      if (entry.length !== 5 || !Number.isInteger(year) || !['movie', 'series'].includes(kind)
+          || !Number.isFinite(fit) || fit < 1 || fit > 10 || typeof reason !== 'string') return null;
+      return { title, year, kind, fit, reason };
+    })
     .filter((pick: any) => pick && typeof pick.title === 'string' && pick.title.trim())
     .map((pick: any) => ({
       title: String(pick.title).trim(),
@@ -438,7 +448,7 @@ export async function recommend(
       // The search happened in the pass above and its answer is in the prompt,
       // so this call reads context rather than paying to search again.
       model: recent ? String(model).replace(/:online$/, '') : model,
-      prompt: buildPrompt(profile, kind, exclude, asked, watched, searchMode, recent, reasonLanguage(config)),
+      prompt: buildPrompt(profile, kind, exclude, asked, watched, searchMode, recent, reasonLanguage(config), chosen.provider === 'openai'),
       systemPrompt: systemPrompt(searchMode),
       timeout: picksTimeoutMs(chosen.provider),
       maxTokens: replyBudget(asked, reasoningEffort(config)),
