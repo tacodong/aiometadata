@@ -9,6 +9,7 @@ const { picksTimeoutMs } = loadAiTestModule('addon/utils/recommendations/provide
 for (const [provider, deadline] of [['openai', 90000], ['gemini', 90000], ['openrouter', 90000]]) {
   test(`${provider} ranking preserves the model and uses its generation deadline`, async () => {
     const calls = [];
+    const keys = [];
     const generateContent = async options => { calls.push(options); return { text: '{"picks":[]}' }; };
     const logger = { info() {}, warn() {}, debug() {} };
     const rank = loadAiTestModule('addon/utils/recommendations/rank.ts', name => {
@@ -21,11 +22,17 @@ for (const [provider, deadline] of [['openai', 90000], ['gemini', 90000], ['open
           collectWatchedRows: async () => [],
           resolveSources: () => ({ choice: 'simkl' }),
           viewerKey: (_config, userUUID) => userUUID,
-          watchedIndex: async () => ({ rows: [] }),
+          rowKind: row => row.kind,
+          watchedIndex: async (_, viewer) => ({ rows: [
+            { kind: 'series', title: viewer, watchedAt: '2026-01-01' },
+            { kind: 'movie', title: 'Dune', year: 1984, watchedAt: '2024-01-01' },
+            { kind: 'movie', title: 'Dune', year: 2021, watchedAt: '2025-01-01' },
+            { kind: 'movie', title: 'Good Bye, Lenin!', year: 2003 },
+          ] }),
         };
         if (name === './keep') return { readLastPicks: async () => null };
         if (name === './refresh') return { bumpRowStamp: async () => {} };
-        if (name === '../../lib/getCache') return { cacheWrapGlobal: (_key, build) => build() };
+        if (name === '../../lib/getCache') return { cacheWrapGlobal: (key, build) => { keys.push(key); return build(); } };
         if (name === './provider') return {
           resolveProvider: () => ({ provider, model: 'chosen-model', clientPath: 'client', webSearch: false }),
           picksTimeoutMs, reasoningEffort: () => 'low', reasonLanguage: () => '', refreshTtl: () => 86400, budgetFor: n => n,
@@ -33,7 +40,8 @@ for (const [provider, deadline] of [['openai', 90000], ['gemini', 90000], ['open
         if (name === 'client') return { generateContent };
         throw new Error(`Unexpected dependency: ${name}`);
     }, {process: {env: {}}});
-    await rank.recommend({}, 'test-user', { summary: '', likes: [], dislikes: [], directors: [], eras: [], avoid: [] }, 'movie');
+    const profile = { summary: 'Enjoys first contact', likes: [], dislikes: [], directors: [], eras: [], avoid: [] };
+    await rank.recommend({}, 'test-user', profile, 'movie');
     assert.equal(calls.length, 1);
     assert.equal(calls[0].timeout, deadline);
     assert.equal(calls[0].prompt.includes('["title",1999,"movie",8,"reason"]'), provider === 'openai');
@@ -41,6 +49,15 @@ for (const [provider, deadline] of [['openai', 90000], ['gemini', 90000], ['open
     assert.equal(calls[0].prompt.includes('exactly 125 distinct rows'), provider === 'openai');
     assert.equal(calls[0].model, 'chosen-model');
     assert.equal(calls[0].reasoningEffort, 'low');
+    assert.match(calls[0].prompt, /Enjoys first contact/);
+    assert.ok(calls[0].prompt.includes(provider === 'openai'
+      ? '2021 Dune\n1984 Dune\n2003 Good Bye, Lenin!\n? test-user'
+      : 'Dune (2021), Dune (1984), Good Bye, Lenin! (2003), test-user'));
+    await rank.recommend({}, 'second-user', { ...profile, summary: 'Prefers comedy' }, 'movie');
+    assert.notEqual(keys[0], keys[1]);
+    assert.match(calls[1].prompt, /Prefers comedy/);
+    assert.match(calls[1].prompt, /second-user/);
+    assert.doesNotMatch(calls[1].prompt, /test-user|first contact/);
   });
 }
 
