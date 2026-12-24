@@ -231,8 +231,10 @@ function buildPrompt(
         + 'any that do not suit, and keep the rest of the list from your own knowledge.'
       : '',
     '',
-    'Already watched, do not repeat any of these:',
-    exclude.join(', '),
+    compact && exclude.length
+      ? 'Already watched (year title), do not repeat:'
+      : 'Already watched, do not repeat any of these:',
+    exclude.join(compact ? '\n' : ', '),
     '',
     'Score each pick\'s "fit" from 1 to 10 for how well it suits them.',
     compact
@@ -427,9 +429,12 @@ export async function recommend(
     const recentFirst = (a: WatchedRow, b: WatchedRow) => String(b.watchedAt || '').localeCompare(String(a.watchedAt || ''));
     const own = known.rows.filter(row => kind === 'all' || rowKind(row) === kind);
     const others = kind === 'all' ? [] : known.rows.filter(row => rowKind(row) !== kind);
+    const compact = chosen?.provider === 'openai';
     const exclude = [...own.sort(recentFirst), ...others.sort(recentFirst)]
       .slice(0, envInt('RECOMMENDATION_EXCLUDE_MAX', 400, 0))
-      .map(row => (row.year ? `${row.title} (${row.year})` : row.title));
+      .map(row => compact
+        ? `${row.year || '?'} ${row.title.replace(/[\r\n]+/g, ' ')}`
+        : row.year ? `${row.title} (${row.year})` : row.title);
 
     if (!chosen) return [];
     const { model, apiKey, clientPath, webSearch } = chosen;
@@ -448,7 +453,7 @@ export async function recommend(
       // The search happened in the pass above and its answer is in the prompt,
       // so this call reads context rather than paying to search again.
       model: recent ? String(model).replace(/:online$/, '') : model,
-      prompt: buildPrompt(profile, kind, exclude, asked, watched, searchMode, recent, reasonLanguage(config), chosen.provider === 'openai'),
+      prompt: buildPrompt(profile, kind, exclude, asked, watched, searchMode, recent, reasonLanguage(config), compact),
       systemPrompt: systemPrompt(searchMode),
       timeout: picksTimeoutMs(chosen.provider),
       maxTokens: replyBudget(asked, reasoningEffort(config)),
