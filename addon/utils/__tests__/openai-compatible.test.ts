@@ -140,3 +140,53 @@ test('public configure capabilities contain only availability and display label'
   process.env.OPENAI_COMPAT_API_KEY_FILE = '/nonexistent/test-only-key';
   assert.deepEqual({...client.configureCapabilities()}, {hasOpenAICompatible: false, openAICompatibleName: 'Example provider'});
 });
+
+function socketClient(reply) {
+  class Socket {
+    constructor(url, options) {
+      assert.equal(url.href, 'wss://gateway.example.com/v1/responses');
+      assert.equal(options.headers.Authorization, 'Bearer test-only-key');
+      queueMicrotask(() => this.onopen());
+    }
+    send(body) { reply(this, JSON.parse(body)); }
+    close() { this.onclose(); }
+  }
+  return require('./loadAiTestModule.ts').loadAiTestModule('addon/utils/openai-compatible.ts', {
+    'node:fs': require('node:fs'), undici: { WebSocket: Socket },
+    '../lib/settingsService': { getSetting: name => process.env[name] || '' },
+    './ai-endpoint': { validateServerEndpoint: value => value.replace(/\/$/, '') },
+  }, { Response });
+}
+
+test('WebSocket preserves grounded search, effort, output and usage', async () => {
+  configure();
+  process.env.OPENAI_COMPAT_TRANSPORT = 'websocket';
+  const unit = socketClient((socket, body) => {
+    assert.equal(body.type, 'response.create');
+    assert.equal(body.tools[0].type, 'web_search');
+    assert.equal(body.reasoning.effort, 'medium');
+    assert.equal(body.store, false);
+    const emit = event => socket.onmessage({ data: JSON.stringify(event) });
+    emit({ type: 'response.output_item.done', output_index: 1,
+      item: { type: 'message', content: [{ type: 'output_text', text: 'found' }] } });
+    emit({ type: 'response.completed', response: { status: 'completed', output: [],
+      usage: { input_tokens: 23, output_tokens: 2 } } });
+  });
+  const result = await unit.generateContent({ model: 'test-model', prompt: 'find', reasoningEffort: 'medium', useGrounding: true });
+  assert.equal(result.text, 'found');
+  assert.equal(result.usage.promptTokens, 23);
+});
+
+test('WebSocket terminal errors do not leak response details or replay over HTTP', async () => {
+  configure();
+  process.env.OPENAI_COMPAT_TRANSPORT = 'websocket';
+  let attempts = 0;
+  global.fetch = () => { attempts++; throw Error('unexpected replay'); };
+  const unit = socketClient(socket => {
+    attempts++;
+    socket.onmessage({ data: JSON.stringify({ type: 'response.failed', error: 'sensitive' }) });
+  });
+  await assert.rejects(unit.generateContent({ model: 'test-model', prompt: 'rank' }),
+    { message: 'OpenAI-compatible WebSocket request failed' });
+  assert.equal(attempts, 1);
+});
