@@ -56,6 +56,52 @@ interface ResponsesPayload {
   usage?: { input_tokens?: number; output_tokens?: number };
 }
 
+// Use the same validated origin and bearer. Never replay a submitted request over HTTP.
+function socketResponse(base: string, key: string, body: string, signal: AbortSignal): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    const { WebSocket } = require('undici');
+    const url = new URL(base + '/responses');
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socket = new WebSocket(url, { headers: { Authorization: 'Bearer ' + key } });
+    const items = new Map<number, unknown>();
+    let settled = false;
+    function finish(result?: Response) {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', fail);
+      if (result) resolve(result);
+      else reject(new Error('OpenAI-compatible WebSocket request failed'));
+      socket.close();
+    }
+    function fail() { finish(); }
+    signal.addEventListener('abort', fail, { once: true });
+    socket.onclose = socket.onerror = fail;
+    socket.onopen = () => {
+      if (settled) return;
+      try { socket.send(JSON.stringify({ type: 'response.create', ...JSON.parse(body) })); }
+      catch { fail(); }
+    };
+    socket.onmessage = ({ data }) => {
+      if (settled) return;
+      try {
+        const event = JSON.parse(data);
+        if (event.type === 'response.output_item.done') {
+          items.set(event.output_index, event.item);
+        } else if (event.type === 'response.completed' || event.type === 'response.done') {
+          const result = event.response;
+          if (result.status !== 'completed' || result.error) return fail();
+          if (!result.output?.length && items.size)
+            result.output = Array.from(items).sort(([a], [b]) => a - b).map(([, item]) => item);
+          finish(Response.json(result));
+        } else if (['error', 'response.error', 'response.failed', 'response.incomplete', 'response.cancelled'].includes(event.type)) {
+          fail();
+        }
+      } catch { fail(); }
+    };
+  });
+}
+
 export async function generateContent({ model, prompt, systemPrompt, timeout = 60000, maxTokens = 8192, reasoningEffort, useGrounding = false }: GenerateOptions) {
   const { base, key } = connection();
   const options: RequestInit = {
@@ -74,6 +120,10 @@ export async function generateContent({ model, prompt, systemPrompt, timeout = 6
     signal: AbortSignal.timeout(timeout),
   };
   async function send(): Promise<Response> {
+    if (process.env.OPENAI_COMPAT_TRANSPORT === 'websocket') {
+      try { return await socketResponse(base, key, options.body as string, options.signal); }
+      catch { throw new Error('OpenAI-compatible WebSocket request failed'); }
+    }
     try { return await fetch(`${base}/responses`, options); }
     catch { throw new Error('OpenAI-compatible request failed'); }
   }
