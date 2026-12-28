@@ -21,6 +21,18 @@ function normalise(value: unknown): string {
     .replace(/['’]/g, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
+/** Preserve the primary provider's suggestions when a title is missing. */
+export async function supplementSearch(query: string, primary: any[], lookup: () => Promise<any[]>): Promise<any[]> {
+  const name = normalise(query);
+  const exact = (item: any) => normalise(item.name) === name;
+  if (!name || primary.some(exact)) return primary;
+  const alternatives = await lookup();
+  if (primary.length === 0) return alternatives;
+  const matches = alternatives.filter(exact);
+  if (matches.length !== 1 || primary.some(item => item.id === matches[0].id)) return primary;
+  return [matches[0], ...primary];
+}
+
 /** By external ID first, then one exact name and premiere year that no ID contradicts. */
 export async function findShow(
   known: { imdbId?: string; tvdbId?: string | number; name?: string; year?: string | number },

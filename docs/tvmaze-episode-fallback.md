@@ -4,8 +4,9 @@ A per-configuration setting, off by default, under **Providers → Series Provid
 It helps daily, talk, news and sports programs that the chosen series provider
 lists sparsely or not at all.
 
-- **Search:** series search uses TVmaze only when the chosen provider returns
-  nothing.
+- **Search:** on page one, an empty series search falls back to TVmaze. When the
+  provider returns suggestions but no exact title, one unique exact TVmaze
+  match goes first. Existing suggestions remain in order.
 - **Details with no episodes:** TVmaze's episodes are listed.
 - **Sparse details:** for dated program types, year-numbered TVmaze airings newer
   than the latest listed episode are appended. Gaps before that are not filled.

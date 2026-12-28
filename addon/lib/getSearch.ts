@@ -11,6 +11,7 @@ const jikan: any = require('./mal');
 const moviedb: any = require('./getTmdb');
 const imdb: any = require('./imdb');
 const tvmaze: any = require('./tvmaze');
+const { supplementSearch } = require('./tvmazeEpisodeFallback');
 const idMapper: any = require('./id-mapper');
 const kitsu: any = require('./kitsu');
 const { resolveAllIds }: any = require('./id-resolver');
@@ -2751,10 +2752,10 @@ async function getSearch(id: string, type: string, language: string, extra: any,
                 break;
           }
 
-          if (config.tvmazeEpisodeFallback && type === 'series' && page === 1 && metas.length === 0 && providerId !== 'tvmaze.search') {
-            metas = await performTvmazeSearch(query, language, config, false).catch((error: any) => {
+          if (config.tvmazeEpisodeFallback && type === 'series' && page === 1 && providerId !== 'tvmaze.search') {
+            metas = await supplementSearch(query, metas, () => performTvmazeSearch(query, language, config, false)).catch((error: any) => {
               logger.warn(`TVMaze search fallback failed for "${query}": ${error.message}`);
-              return [];
+              return metas;
             });
           }
         }

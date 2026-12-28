@@ -63,3 +63,14 @@ test('replaces unusable IDs on shows TVmaze links to nothing else', async () => 
   const unlinked = await fillEpisodes(meta, {}, sources([show()]));
   assert.equal(unlinked.videos[0].id, 'tvmaze:1:2026:1');
 });
+
+test('an unrelated primary search page does not hide a unique exact TVmaze result', async () => {
+  const { supplementSearch } = loadAiTestModule('addon/lib/tvmazeEpisodeFallback.ts', {});
+  const unrelated = [{ id: 'tt1', name: 'Inside the NBA Parody' }];
+  const exact = { id: 'tvmaze:7671', name: 'Inside the NBA' };
+  const lookup = async () => [...unrelated, exact];
+  assert.deepEqual(ids(await supplementSearch('Inside the NBA', unrelated, lookup)), [exact.id, 'tt1']);
+  assert.equal(await supplementSearch('Inside the NBA', [exact], async () => assert.fail('duplicate lookup')).then(r => r[0]), exact);
+  assert.equal(await supplementSearch('Inside the NBA', unrelated, async () => [exact, { ...exact, id: 'tvmaze:2' }]), unrelated);
+  assert.equal(await supplementSearch('Inside the NBA', unrelated, async () => []), unrelated);
+});
