@@ -164,6 +164,7 @@ const initialConfig: AppConfig = {
     originalLangFallback: false
   },
   tvdbSeasonType: 'default',
+  tvmazeEpisodeFallback: false,
   animeEpisodeDates: 'provider',
   tvdbNormalizeYearSeasons: true,
   mal: {

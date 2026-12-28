@@ -6,6 +6,8 @@ const moviedb = require("./getTmdb");
 const tvdb = require("./tvdb");
 const imdb = require("./imdb");
 const tvmaze = require("./tvmaze");
+const { fillEpisodes, findShow } = require("./tvmazeEpisodeFallback");
+const { fetchImdbSuggestions } = require("../utils/imdbSuggestions");
 const { getImdbRating } = require("./getImdbRating");
 const { to3LetterCode, to3LetterCodeResolved } = require('./language-map');
 const { tvdbLanguageChain, pickTranslation, pickArtwork, classifyTvdbLocalization } = require('../utils/tvdbLanguage');
@@ -575,6 +577,10 @@ async function getMeta(type, language, stremioId, config = {}, userUUID, include
         break;
     }
 
+    if (config.tvmazeEpisodeFallback && finalType === 'series' && shouldIncludeVideos) {
+      meta = await applyTvmazeEpisodeFallback(meta, stremioId, language, config, userUUID, allIds);
+    }
+
     // Check if meta was successfully retrieved
     if (!meta) {
       logger.debug(`[Meta] No metadata found for ${stremioId}`);
@@ -591,6 +597,35 @@ async function getMeta(type, language, stremioId, config = {}, userUUID, include
   } catch (error) {
     logger.error(`Failed to get meta for ${type} with ID ${stremioId}:`, error);
     return { meta: null };
+  }
+}
+
+async function applyTvmazeEpisodeFallback(meta, stremioId, language, config, userUUID, allIds) {
+  const sources = {
+    ...tvmaze,
+    findStreamId: async (show) => {
+      const year = Number(show.premiered?.slice(0, 4));
+      const results = await fetchImdbSuggestions('series', show.name, 5000).catch(() => []);
+      const matches = results.filter(entry => entry.title.toLowerCase() === show.name.toLowerCase()
+        && Math.abs(entry.year - year) <= 1);
+      return matches.length === 1 ? matches[0].imdbId : undefined;
+    },
+  };
+  try {
+    if (meta) return await fillEpisodes(meta, allIds, sources);
+    let found = await findShow({ imdbId: allIds?.imdbId, tvdbId: allIds?.tvdbId }, sources);
+    if (!found && allIds?.imdbId) {
+      const title = (await fetchImdbSuggestions('series', allIds.imdbId, 5000)).find(entry => entry.imdbId === allIds.imdbId);
+      found = title && await findShow({ imdbId: title.imdbId, name: title.title, year: title.year }, sources);
+    }
+    if (!found) return meta;
+    const [show, episodes] = await Promise.all([tvmaze.getShowDetails(found.id), tvmaze.getShowEpisodes(found.id)]);
+    if (!show || !episodes?.length) return meta;
+    const built = await buildSeriesResponseFromTvmaze(stremioId, show, episodes, language, config, userUUID, { allIds }, false, false);
+    return await fillEpisodes(built, allIds, { ...sources, getShowByImdbId: async () => show, getShowEpisodes: async () => episodes });
+  } catch (error) {
+    logger.warn(`[Meta] TVmaze episode fallback failed for ${stremioId}: ${error.message}`);
+    return meta;
   }
 }
 

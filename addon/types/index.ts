@@ -124,6 +124,7 @@ export interface UserConfig {
   exclusionGenres?: string;
   exclusionTmdbKeywords?: string[];
   tvdbSeasonType?: string;
+  tvmazeEpisodeFallback?: boolean;
   animeEpisodeDates?: 'provider' | 'earliest' | 'dub';
   tvdbEpisodeOrders?: Record<string, string>;
   tvdbNormalizeYearSeasons?: boolean;

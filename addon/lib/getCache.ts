@@ -990,6 +990,7 @@ function getMetaCacheContext(config: any, metaId: string, type: string | null, u
       tvdbSeasonType: config.tvdbSeasonType || 'default',
       ...(readsBySeason(config.tvdbSeasonType) ? { episodeSource: 'seasons' } : {}),
       forceAnimeForDetectedImdb: config.providers?.forceAnimeForDetectedImdb || false,
+      ...(config.tvmazeEpisodeFallback ? { tvmazeEpisodeFallback: true } : {}),
       ...(config.providers?.forceAnimeForDetectedImdb
         ? {
             mal: {
@@ -1802,6 +1803,7 @@ async function cacheWrapSearch(userUUID: string, searchKey: string, method: () =
   const searchConfig = {
     language: config.language || 'en-US',
     searchProviders: config.search?.providers || {},
+    ...(config.tvmazeEpisodeFallback ? { tvmazeEpisodeFallback: true } : {}),
     searchNames: config.search?.searchNames || {},
     providerNames: config.search?.providerNames || {},
     searchOrder,
@@ -1928,6 +1930,7 @@ async function cacheWrapMeta(userUUID: string, metaId: string, method: () => Pro
        logo: resolveArtProvider('series', 'logo', config)
      };
      metaConfig.tvdbSeasonType = config.tvdbSeasonType || 'default';
+     if (config.tvmazeEpisodeFallback) metaConfig.tvmazeEpisodeFallback = true;
      if (config.providers?.forceAnimeForDetectedImdb) {
        metaConfig.animeIdProvider = config.providers?.anime_id_provider || 'imdb';
      }

@@ -307,6 +307,7 @@ export interface AppConfig {
     originalLangFallback: boolean;
   };
   tvdbSeasonType: string;
+  tvmazeEpisodeFallback: boolean;
   animeEpisodeDates?: 'provider' | 'earliest' | 'dub';
   /** Where trailers come from: the metadata provider ('default', also when absent) or a trailer addon */
   trailerProvider?: 'default' | 'addon';
