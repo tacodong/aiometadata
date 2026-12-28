@@ -179,6 +179,18 @@ export function ProvidersSettings() {
               options={seriesProviders}
               hasTvdbKey={hasTvdbKey}
             />
+            <SettingRow
+              htmlFor="tvmaze-episode-fallback"
+              label="TVmaze episode fallback"
+              description="For series search with no results, and missing episodes of daily, talk, news and sports programs. Existing episodes and ids stay as they are."
+              control={
+                <Switch
+                  id="tvmaze-episode-fallback"
+                  checked={!!config.tvmazeEpisodeFallback}
+                  onCheckedChange={(val) => setConfig(prev => ({ ...prev, tvmazeEpisodeFallback: val }))}
+                />
+              }
+            />
           </CardContent>
         </Card>
 
